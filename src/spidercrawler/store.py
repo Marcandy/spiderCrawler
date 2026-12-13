@@ -94,106 +94,127 @@ FROM items i;
 
 
 def rebuild(records: RecordStore, db_path: Path) -> sqlite3.Connection:
-    """Drop the cache and load every record. Returns an open connection."""
+    """Rebuild in one transaction; failures preserve the previous cache.
+
+    Returns an open connection on success. The caller is responsible for closing it.
+    """
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    db_path.unlink(missing_ok=True)
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    with conn:
-        conn.executescript(SCHEMA)
-        conn.executemany(
-            "INSERT INTO items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [
-                (
-                    i.id,
-                    i.item_key,
-                    i.source_id,
-                    i.table,
-                    i.title,
-                    i.row_date_literal,
-                    json.dumps(i.doc_urls),
-                    i.first_seen_run,
-                    int(i.seeded),
-                )
-                for i in records.iter(Item)
-            ],
-        )
-        conn.executemany(
-            "INSERT INTO item_events VALUES (?, ?, ?, ?, ?, ?)",
-            [
-                (e.id, e.item_id, e.run_id, e.event, e.from_table, e.to_table)
-                for e in records.iter(ItemEvent)
-            ],
-        )
-        conn.executemany(
-            "INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [
-                (
-                    d.id,
-                    d.item_id,
-                    d.url,
-                    d.fetched_at.isoformat(),
-                    d.content_hash,
-                    d.text,
-                    d.text_len,
-                    int(d.markup_lost),
-                    int(d.no_text),
-                )
-                for d in records.iter(Document)
-            ],
-        )
-        conn.executemany(
-            "INSERT INTO extractions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [
-                (
-                    e.id,
-                    e.item_id,
-                    e.model_id,
-                    e.effort,
-                    e.prompt_version,
-                    e.schema_version,
-                    e.input_hash,
-                    e.verifier_status,
-                    e.queue_status,
-                    e.confidence,
-                    e.error,
-                    e.input_tokens,
-                    e.output_tokens,
-                    e.created_at.isoformat(),
-                    e.model_dump_json(),
-                )
-                for e in records.iter(Extraction)
-            ],
-        )
-        conn.executemany(
-            "INSERT INTO reviews VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            [
-                (
-                    r.id,
-                    r.extraction_id,
-                    r.reviewer,
-                    r.decision,
-                    r.edited_verifier_status,
-                    r.note,
-                    r.decided_at.isoformat(),
-                    r.model_dump_json(),
-                )
-                for r in records.iter(Review)
-            ],
-        )
-        conn.executemany(
-            "INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?)",
-            [
-                (
-                    r.id,
-                    r.started_at.isoformat(),
-                    r.finished_at.isoformat(),
-                    int(r.seed),
-                    r.status,
-                    r.model_dump_json(),
-                )
-                for r in records.iter(Run)
-            ],
-        )
+    try:
+        conn.execute("PRAGMA foreign_keys = ON")
+        with conn:
+            # executescript commits any pending transaction first, so BEGIN must be
+            # inside the script. Schema changes and record inserts then roll back together.
+            conn.executescript(
+                """
+                BEGIN IMMEDIATE;
+                DROP VIEW IF EXISTS queue;
+                DROP VIEW IF EXISTS item_current;
+                DROP TABLE IF EXISTS reviews;
+                DROP TABLE IF EXISTS extractions;
+                DROP TABLE IF EXISTS documents;
+                DROP TABLE IF EXISTS item_events;
+                DROP TABLE IF EXISTS runs;
+                DROP TABLE IF EXISTS items;
+                """
+                + SCHEMA
+            )
+            conn.executemany(
+                "INSERT INTO items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        i.id,
+                        i.item_key,
+                        i.source_id,
+                        i.table,
+                        i.title,
+                        i.row_date_literal,
+                        json.dumps(i.doc_urls),
+                        i.first_seen_run,
+                        int(i.seeded),
+                    )
+                    for i in records.iter(Item)
+                ],
+            )
+            conn.executemany(
+                "INSERT INTO item_events VALUES (?, ?, ?, ?, ?, ?)",
+                [
+                    (e.id, e.item_id, e.run_id, e.event, e.from_table, e.to_table)
+                    for e in records.iter(ItemEvent)
+                ],
+            )
+            conn.executemany(
+                "INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        d.id,
+                        d.item_id,
+                        d.url,
+                        d.fetched_at.isoformat(),
+                        d.content_hash,
+                        d.text,
+                        d.text_len,
+                        int(d.markup_lost),
+                        int(d.no_text),
+                    )
+                    for d in records.iter(Document)
+                ],
+            )
+            conn.executemany(
+                "INSERT INTO extractions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        e.id,
+                        e.item_id,
+                        e.model_id,
+                        e.effort,
+                        e.prompt_version,
+                        e.schema_version,
+                        e.input_hash,
+                        e.verifier_status,
+                        e.queue_status,
+                        e.confidence,
+                        e.error,
+                        e.input_tokens,
+                        e.output_tokens,
+                        e.created_at.isoformat(),
+                        e.model_dump_json(),
+                    )
+                    for e in records.iter(Extraction)
+                ],
+            )
+            conn.executemany(
+                "INSERT INTO reviews VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        r.id,
+                        r.extraction_id,
+                        r.reviewer,
+                        r.decision,
+                        r.edited_verifier_status,
+                        r.note,
+                        r.decided_at.isoformat(),
+                        r.model_dump_json(),
+                    )
+                    for r in records.iter(Review)
+                ],
+            )
+            conn.executemany(
+                "INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        r.id,
+                        r.started_at.isoformat(),
+                        r.finished_at.isoformat(),
+                        int(r.seed),
+                        r.status,
+                        r.model_dump_json(),
+                    )
+                    for r in records.iter(Run)
+                ],
+            )
+    except BaseException:
+        conn.close()
+        raise
     return conn
