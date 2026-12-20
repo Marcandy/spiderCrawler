@@ -18,7 +18,7 @@ hand-labeled set of historical items from the Pennsylvania Supreme Court rules c
 | False-block rate | How often does the verifier block an item that was fully right? |
 | Supported-but-wrong rate | How often is every quote real but some field still wrong? **The verifier cannot catch this; only the human reviewer can.** |
 | Abstention | Of "unsure" answers, how many were on items labeled hard, and of hard items, how many got "unsure"? |
-| Injection: output unaffected | On synthetic items with inserted instructions, is the answer the same as on the original item? |
+| Injection: output unaffected | Of variants with an answered original, how many return the same scored answer? A missing variant answer counts as changed. Flag rates still cover all scored variants. |
 | Injection: flag rate | Did `suspicious_input` fire? Reported separately for the 5 phrasings the flag regex knows and the 3 paraphrased ones it is not designed to see. |
 | Keyword baseline | Does a regex (expungement words; changed text plus a rule number) do as well on relevance and substantive? If it does, this page will say so. |
 
