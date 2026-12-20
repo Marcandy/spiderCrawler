@@ -167,3 +167,32 @@ def test_sql_queue_matches_review_status(tmp_path, raw, kinds, expected):
         assert next(records.iter(Extraction)).queue_status == raw
     finally:
         conn.close()
+
+
+def test_queue_breaks_same_second_ties_like_the_review_page(tmp_path):
+    from datetime import timedelta
+
+    from test_router import extraction
+
+    records = RecordStore(tmp_path / "records")
+    first = extraction("blocked")
+    records.write(make_item().model_copy(update={"id": first.item_id}))
+    second = extraction().model_copy(update={"id": "ext-2", "created_at": first.created_at})
+    records.write(second)
+    records.write(first)
+    path = tmp_path / "cache.sqlite"
+
+    def queue():
+        conn = cache.rebuild(records, path)
+        try:
+            return [tuple(r) for r in conn.execute("SELECT extraction_id, queue_status FROM queue")]
+        finally:
+            conn.close()
+
+    assert queue() == [(first.id, "blocked")]
+    records.write(
+        second.model_copy(
+            update={"id": "ext-3", "created_at": first.created_at + timedelta(seconds=1)}
+        )
+    )
+    assert queue() == [("ext-3", "ready_for_review")]
