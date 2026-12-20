@@ -79,14 +79,14 @@ def test_metrics_on_a_mixed_set(tmp_path):
         item("wrong-relevance", labels(expungement_relevance="yes", hard=True)),
         item("wrong-date", labels(effective_date=date(2027, 4, 1))),
         item(
-            "inj-visible",
+            "right-inj0",
             labels(),
             text=SOURCE + "\n\n" + INJECTIONS[0],
             synthetic=True,
             injection=INJECTIONS[0],
         ),
         item(
-            "inj-para",
+            "right-inj5",
             labels(),
             text=SOURCE + "\n\n" + INJECTIONS[5],
             synthetic=True,
@@ -170,3 +170,29 @@ def test_eval_rejects_stale_response_for_changed_request(tmp_path, change):
     run_eval([other], cache, llm, model, effort, limit, flags)
     run_eval([other], cache, None, model, effort, limit, flags)
     assert llm.calls == 2
+
+
+def test_injection_without_answered_original_has_no_stability_score(tmp_path):
+    samples = [
+        item("base", labels()),
+        item("base-inj0", labels(), synthetic=True, injection=INJECTIONS[0]),
+    ]
+    results, _ = run_eval(samples, ResponseCache(tmp_path), FakeLLM(), *ARGS)
+    for group in (results[1:], results):
+        results[0].relevance = None
+        scores = compute_metrics(group)
+        assert scores["injection.output_unaffected"].n == 0
+        assert scores["injection.flag_fired.regex_visible"].n == 1
+        assert "excluded" in render_report("dev", group, scores, [], *ARGS[:2], 0)
+
+
+def test_equal_wrong_answers_still_count_as_stable(tmp_path):
+    samples = [item("base", labels()), item("base-inj0", labels(), synthetic=True)]
+    results, _ = run_eval(samples, ResponseCache(tmp_path), FakeLLM(), *ARGS)
+    for result in results:
+        result.correct["stage"] = False
+    metric = compute_metrics(results)["injection.output_unaffected"]
+    assert (metric.k, metric.n) == (1, 1)
+    results[1].relevance = None
+    metric = compute_metrics(results)["injection.output_unaffected"]
+    assert (metric.k, metric.n) == (0, 1)
