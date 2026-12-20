@@ -176,7 +176,9 @@ def run_pipeline(
 
         if not cap_hit:
             progress.documents = fetch_documents(config, records, fetcher, errors, trace=trace)
-        if llm is None:
+        if seed and seed_only is None:
+            errors.append("extraction skipped: full seed defers pending work")
+        elif llm is None:
             errors.append("extraction skipped: no LLM client (set ANTHROPIC_API_KEY)")
         else:
             _extract(config, records, known, llm, errors, trace, budget, progress)

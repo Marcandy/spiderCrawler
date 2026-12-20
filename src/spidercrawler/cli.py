@@ -47,7 +47,7 @@ def run(
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(2) from exc
     llm = None
-    if os.environ.get("ANTHROPIC_API_KEY"):
+    if (not seed or source) and os.environ.get("ANTHROPIC_API_KEY"):
         import anthropic  # only needed when extracting
 
         llm = anthropic.Anthropic()
