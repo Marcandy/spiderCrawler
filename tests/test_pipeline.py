@@ -374,3 +374,25 @@ def test_summary_command_reports_latest_run(tmp_path, site):
         .invoke(app, ["summary", "--data-dir", str(tmp_path / "empty")])
         .output.startswith("No runs")
     )
+
+
+def test_cap_before_focus_is_not_a_successful_check(tmp_path, site):
+    config = make_config(cap=2)
+    config.sources.reverse()
+    store = RecordStore(tmp_path)
+    result = run(site, store, seed=True, config=config)
+    assert result.sources_checked == 1 and CRIM not in site.requests
+    assert result.status == "failed"
+    assert any("crim" in e and "request cap" in e for e in result.errors)
+    assert run(site, store, seed=True).status == "ok"
+
+
+def test_cap_after_focus_can_defer_context(tmp_path, site):
+    result = run(site, RecordStore(tmp_path), seed=True, cap=2)
+    assert result.sources_checked == 1 and result.status == "ok"
+
+
+def test_cap_must_cover_every_focus_source(tmp_path, site):
+    config = make_config(cap=2)
+    config.sources[1] = config.sources[1].model_copy(update={"role": "focus"})
+    assert run(site, RecordStore(tmp_path), seed=True, config=config).status == "failed"
