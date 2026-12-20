@@ -53,12 +53,21 @@ def split_text(text: str) -> list[tuple[str, str]]:
         heading = match.group(0) if match else ""
         current = ""
         for paragraph in (p.strip() for p in section.split("\n\n")):
-            pieces = [paragraph[i : i + MAX_CHARS] for i in range(0, len(paragraph), MAX_CHARS)]
-            for piece in pieces:
-                if current and len(current) + len(piece) + 2 > MAX_CHARS:
-                    chunks.append((heading, current))
-                    current = _tail(current)
-                current = f"{current}\n\n{piece}" if current else piece
+            if not paragraph:
+                continue
+            if current and len(current) + 2 + len(paragraph) > MAX_CHARS:
+                chunks.append((heading, current))
+                current = _tail(current)
+            if current:
+                current += "\n\n"
+            start = 0
+            while len(current) + len(paragraph) - start > MAX_CHARS:
+                end = start + MAX_CHARS - len(current)
+                current += paragraph[start:end]
+                chunks.append((heading, current))
+                current = _tail(current)
+                start = end
+            current += paragraph[start:]
         if current.strip():
             chunks.append((heading, current))
     return chunks
