@@ -117,3 +117,53 @@ def test_failed_initial_rebuild_can_be_retried(tmp_path, monkeypatch):
         assert conn.execute("SELECT count(*) FROM items").fetchone()[0] == 1
     finally:
         conn.close()
+
+
+@pytest.mark.parametrize(
+    ("raw", "kinds", "expected"),
+    [
+        ("ready_for_review", [], "ready_for_review"),
+        ("ready_for_review", ["contradicted"], "needs_attention"),
+        ("ready_for_review", ["contradicted", None], "needs_attention"),
+        ("ready_for_review", ["contradicted", "consistent"], "ready_for_review"),
+        ("ready_for_review", [None], "ready_for_review"),
+        ("blocked", ["contradicted"], "blocked"),
+        ("needs_attention", ["consistent"], "needs_attention"),
+    ],
+)
+def test_sql_queue_matches_review_status(tmp_path, raw, kinds, expected):
+    import json
+    from datetime import timedelta
+
+    from test_router import extraction
+
+    from spidercrawler.records import Brief, Extraction
+    from spidercrawler.router import effective_status
+
+    records = RecordStore(tmp_path / "records")
+    ext = extraction(raw)
+    records.write(make_item().model_copy(update={"id": ext.item_id}))
+    records.write(ext)
+    for i, kind in enumerate(kinds):
+        records.write(
+            Brief(
+                id=f"synthetic-{10 - i}",
+                extraction_id=ext.id,
+                item_id=ext.item_id,
+                model_id="synthetic",
+                effort="medium",
+                prompt_version="test",
+                status="complete" if kind else "cut_short",
+                findings=[{"kind": kind}] if kind else [],
+                created_at=T0 + timedelta(seconds=i),
+            )
+        )
+    assert effective_status(ext, list(records.iter(Brief))) == expected
+    conn = cache.rebuild(records, tmp_path / "cache.sqlite")
+    try:
+        assert conn.execute("SELECT queue_status FROM queue").fetchone()[0] == expected
+        payload = conn.execute("SELECT payload FROM extractions").fetchone()[0]
+        assert json.loads(payload)["queue_status"] == raw
+        assert next(records.iter(Extraction)).queue_status == raw
+    finally:
+        conn.close()
