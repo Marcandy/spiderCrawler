@@ -16,6 +16,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from spidercrawler.config import Config
 from spidercrawler.detector import load_known
+from spidercrawler.normalize import content_hash
 from spidercrawler.records import (
     Attempt,
     Brief,
@@ -64,15 +65,24 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
             key=lambda r: r.decided_at,
         )
 
+    def joined_text(docs: list[Document]) -> str:
+        return "\n\n".join(d.text for d in docs)
+
     def context(ext: Extraction) -> tuple[Item, str, RowContext, list[Document]]:
         items = {i.id: i for i in records.iter(Item)}
         item = items[ext.item_id]
-        docs = {d.url: d for d in records.iter(Document) if d.item_id == item.id}
+        docs: dict[str, Document] = {}
+        for doc in records.iter(Document):
+            if doc.item_id != item.id:
+                continue
+            prev = docs.get(doc.url)
+            if prev is None or (doc.fetched_at, doc.id) > (prev.fetched_at, prev.id):
+                docs[doc.url] = doc
         ordered = [docs[u] for u in item.doc_urls if u in docs]
         tables = {k.item.id: k.current_table for k in load_known(records).values()}
         prefix = next((s.rule_prefix for s in config.sources if s.id == item.source_id), "")
         row = RowContext(tables.get(item.id, item.table), item.title, item.row_date_literal, prefix)
-        return item, "\n\n".join(d.text for d in ordered), row, ordered
+        return item, joined_text(ordered), row, ordered
 
     def find(extraction_id: str) -> Extraction:
         for ext in records.iter(Extraction):
@@ -105,6 +115,7 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
             item=item,
             row=row,
             docs=docs,
+            source_matches=content_hash(joined_text(docs)) == ext.input_hash,
             reviews=reviews,
             error=error,
             output_json=edited or json.dumps(ext.output, indent=2) if ext.output or edited else "",

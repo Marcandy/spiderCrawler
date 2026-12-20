@@ -90,6 +90,51 @@ def test_queue_lists_extractions(tmp_path):
     assert "Rule 632 is amended" in page and "ready_for_review" in page
 
 
+def add_version(store, doc_id, day):
+    original = next(store.iter(Document))
+    text = "Synthetic alternate version"
+    store.write(
+        original.model_copy(
+            update={
+                "id": doc_id,
+                "fetched_at": datetime(2026, 11, day, tzinfo=UTC),
+                "text": text,
+                "text_len": len(text),
+                "content_hash": "alternate",
+            }
+        )
+    )
+
+
+def test_older_document_sorted_last_is_ignored(tmp_path):
+    store, ext, client = setup(tmp_path)
+    add_version(store, "doc-9", 1)
+    page = client.get(f"/extraction/{ext.id}").text
+    assert "Synthetic alternate version" not in page
+    assert "Source text the model saw" in page
+    assert (
+        post(client, ext, decision="edit", edited_json=make().model_dump_json()).status_code == 303
+    )
+
+
+def test_newer_document_sorted_first_warns_and_refuses_edit(tmp_path):
+    store, ext, client = setup(tmp_path)
+    add_version(store, "doc-0", 3)
+    page = client.get(f"/extraction/{ext.id}").text
+    assert "Synthetic alternate version" in page
+    assert "differs from the extraction input" in page
+    assert "Source text the model saw" not in page
+    response = post(client, ext, decision="edit", edited_json=make().model_dump_json())
+    assert response.status_code == 400 and "input_hash" in response.text
+    assert not list(store.iter(Review))
+
+
+def test_equal_fetch_time_uses_larger_document_id(tmp_path):
+    store, ext, client = setup(tmp_path)
+    add_version(store, "doc-9", 2)
+    assert "Synthetic alternate version" in client.get(f"/extraction/{ext.id}").text
+
+
 def test_website_text_is_escaped(tmp_path):
     hostile = SOURCE + "\n<script>alert('x')</script>"
     _, ext, client = setup(tmp_path, text=hostile)
