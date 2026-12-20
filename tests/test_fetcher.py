@@ -229,3 +229,20 @@ def test_oversized_response_is_refused(monkeypatch):
     fetcher, _, _ = make_fetcher({PAGE: html("x" * 11)})
     with pytest.raises(FetchError, match="larger than"):
         fetcher.get(PAGE)
+
+
+@pytest.mark.parametrize("status", [202, 204, 206, 304])
+def test_unconditional_get_needs_a_complete_response(status):
+    fetcher, seen, _ = make_fetcher({PAGE: httpx.Response(status, content=b"fragment")})
+    with pytest.raises(FetchError, match=str(status)):
+        fetcher.get(PAGE, PageValidators())
+    assert len(seen) == fetcher.requests_made == 2
+
+
+def test_last_modified_alone_allows_not_modified_after_redirect():
+    fetcher, _, _ = make_fetcher(
+        {PAGE: redirect("/new"), "https://www.pacourts.us/new": httpx.Response(304)}
+    )
+    assert fetcher.get(
+        PAGE, PageValidators(last_modified="Mon, 02 Nov 2026 00:00:00 GMT")
+    ).not_modified

@@ -214,7 +214,8 @@ class Fetcher:
         else:
             raise FetchError(f"too many redirects: {url}")
 
-        if resp.status_code != 304 and not 200 <= resp.status_code < 300:
+        # These GETs never request a range. Only a complete response can seed records.
+        if resp.status_code != 200 and not (resp.status_code == 304 and headers):
             raise FetchError(f"{url}: HTTP {resp.status_code}")
         return FetchResult(
             url=url,
