@@ -474,3 +474,36 @@ def test_injection_requires_an_original(tmp_path):
     result = CliRunner().invoke(app, ["eval-inject", folder.name, "--eval-dir", str(tmp_path)])
     assert result.exit_code == 2
     assert len(load_items(tmp_path)) == 1
+
+
+def test_duplicate_ids_cannot_be_frozen(tmp_path):
+    import shutil
+
+    original = make_item(tmp_path, "synthetic-one", "test", first=labels())
+    shutil.copytree(original, original.with_name("copy"))
+    with pytest.raises(tools.FreezeError, match="duplicate"):
+        tools.freeze(tmp_path)
+    assert not (tmp_path / tools.MANIFEST).exists()
+    assert tools.read_log(tmp_path) == []
+
+
+def test_duplicate_id_invalidates_freeze_and_blocks_scoring(tmp_path):
+    import shutil
+
+    root = frozen_root(tmp_path)
+    manifest = (root / tools.MANIFEST).read_bytes()
+    original = root / "test" / "synthetic-t1"
+    copy = shutil.copytree(original, original.with_name("copy"))
+    state = tools.freeze_state(root)
+    assert not state.intact and "duplicate" in " ".join(state.problems())
+    args = ["--eval-dir", str(root)]
+    for cmd in (
+        ["eval-freeze", "--check"],
+        ["eval-freeze", "--refreeze"],
+        ["eval", "--split", "test"],
+    ):
+        result = CliRunner().invoke(app, [*cmd, *args])
+        assert result.exit_code in (1, 2) and "duplicate" in result.output
+    assert (root / tools.MANIFEST).read_bytes() == manifest and len(tools.read_log(root)) == 1
+    copy.rename(root.parent / "quarantined-copy")
+    assert tools.freeze_state(root).intact
