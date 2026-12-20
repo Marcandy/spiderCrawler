@@ -161,8 +161,13 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
     @app.post("/extraction/{extraction_id}/decide")
     async def decide_route(extraction_id: str, request: Request):
         ext = find(extraction_id)
-        form = {k: v[0] for k, v in parse_qs((await request.body()).decode("utf-8")).items()}
-        if not secrets.compare_digest(form.get("csrf_token", ""), csrf_token):
+        try:
+            body = (await request.body()).decode("utf-8")
+            form = {k: v[0] for k, v in parse_qs(body, errors="strict").items()}
+        except UnicodeDecodeError as exc:
+            raise HTTPException(400, "form must be valid UTF-8") from exc
+        token = form.get("csrf_token", "")
+        if not token.isascii() or not secrets.compare_digest(token, csrf_token):
             raise HTTPException(403, "missing or wrong form token; reload the page")
         decision = form.get("decision", "")
         edited_text = form.get("edited_json", "")

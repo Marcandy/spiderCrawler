@@ -230,3 +230,24 @@ def test_post_without_token_is_refused(tmp_path):
 def test_non_local_host_is_refused(tmp_path):
     _, _, client = setup(tmp_path)
     assert client.get("/", headers={"host": "evil.example"}).status_code == 403
+
+
+def test_invalid_form_encoding_never_saves_a_decision(tmp_path):
+    store, ext, client = setup(tmp_path)
+    prefix = urlencode({"decision": "approve", "csrf_token": token(client, ext)}).encode()
+    for suffix in (b"&note=\xff", b"&note=%FF"):
+        response = client.post(
+            f"/extraction/{ext.id}/decide", content=prefix + suffix, follow_redirects=False
+        )
+        assert response.status_code == 400
+        assert not list(store.iter(Review))
+
+
+def test_non_ascii_token_refused_but_unicode_notes_work(tmp_path):
+    store, ext, client = setup(tmp_path)
+    response = post(client, ext, with_token=False, decision="approve", csrf_token="é")
+    assert response.status_code == 403
+    assert not list(store.iter(Review))
+    assert post(client, ext, decision="reject", note="café").status_code == 303
+    (review,) = store.iter(Review)
+    assert review.note == "café"
