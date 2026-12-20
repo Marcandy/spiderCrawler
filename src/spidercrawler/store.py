@@ -92,7 +92,9 @@ SELECT e.item_id, e.id AS extraction_id, e.queue_status, e.verifier_status,
        (SELECT r.decision FROM reviews r WHERE r.extraction_id = e.id
         ORDER BY r.decided_at DESC LIMIT 1) AS decision
 FROM extractions e
-WHERE e.created_at = (SELECT MAX(e2.created_at) FROM extractions e2 WHERE e2.item_id = e.item_id);
+-- RecordStore reads IDs in ascending order and the review page keeps the first tie.
+WHERE e.id = (SELECT e2.id FROM extractions e2 WHERE e2.item_id = e.item_id
+              ORDER BY e2.created_at DESC, e2.id ASC LIMIT 1);
 CREATE VIEW item_current AS
 SELECT i.*,
        COALESCE(
