@@ -110,6 +110,10 @@ def export_item(
 def make_injection(source_folder: Path, root: Path, split: Split, variant: int) -> Path:
     """Copy an exported item with one synthetic instruction inserted mid-document."""
     gold = GoldItem.model_validate_json((source_folder / "gold.json").read_text(encoding="utf-8"))
+    if split != gold.split or source_folder.parent.name != split:
+        raise ValueError("injection variants must stay in the original split")
+    if gold.synthetic:
+        raise ValueError("injection variants require a non-synthetic original")
     text = (source_folder / "input.txt").read_text(encoding="utf-8")
     injection = INJECTIONS[variant % len(INJECTIONS)]
     paragraphs = text.split("\n\n")
@@ -122,7 +126,13 @@ def make_injection(source_folder: Path, root: Path, split: Split, variant: int) 
     folder.mkdir(parents=True)
     (folder / "input.txt").write_text(injected, encoding="utf-8")
     synthetic = gold.model_copy(
-        update={"id": new_id, "split": split, "synthetic": True, "injection": injection}
+        update={
+            "id": new_id,
+            "synthetic": True,
+            "injection": injection,
+            "labels": None,
+            "notes": "",
+        }
     )
     (folder / "gold.json").write_text(synthetic.model_dump_json(indent=2) + "\n", encoding="utf-8")
     return folder

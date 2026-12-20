@@ -99,12 +99,15 @@ def test_injection_item_is_marked_synthetic_and_trips_the_flag(tmp_path):
     store, item = setup(tmp_path)
     root = tmp_path / "eval"
     src = export_item(store, item, "dev", root, "Pa.R.Crim.P.", "approved")
-    folder = make_injection(src, root, "test", variant=0)
+    with pytest.raises(ValueError, match="original split"):
+        make_injection(src, root, "test", variant=0)
+    assert not (root / "test").exists()
+    folder = make_injection(src, root, "dev", variant=0)
     gold = json.loads((folder / "gold.json").read_text())
     assert gold["synthetic"] is True and gold["injection"] == INJECTIONS[0]
     assert INJECTIONS[0] in (folder / "input.txt").read_text()
-    with pytest.raises(ValueError):
-        make_injection(src, root, "test", variant=0)
+    with pytest.raises(ValueError, match="already exists"):
+        make_injection(src, root, "dev", variant=0)
 
 
 def test_injection_set_is_not_circular():
