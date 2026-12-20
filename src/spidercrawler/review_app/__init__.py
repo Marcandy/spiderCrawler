@@ -23,6 +23,7 @@ from spidercrawler.records import (
     Document,
     Extraction,
     Item,
+    RecordConflictError,
     RecordStore,
     Review,
 )
@@ -90,7 +91,15 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
                 return ext
         raise HTTPException(404, "no such extraction")
 
-    def render_detail(ext: Extraction, error: str = "", edited: str = "", status: int = 200):
+    def render_detail(
+        ext: Extraction,
+        error: str = "",
+        edited: str = "",
+        status: int = 200,
+        *,
+        submitted_by: str = "",
+        note: str = "",
+    ):
         item, _, row, docs = context(ext)
         reviews = reviews_for(ext.id)
         attempts = sorted(
@@ -120,7 +129,8 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
             error=error,
             output_json=edited or json.dumps(ext.output, indent=2) if ext.output or edited else "",
             publishable=is_publishable(reviews),
-            reviewer=reviewer,
+            reviewer=submitted_by or reviewer,
+            note=note,
             can_approve=ext.queue_status != "blocked" and ext.output is not None,
             csrf_token=csrf_token,
         )
@@ -178,7 +188,18 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
             )
         except DecisionRefusedError as exc:
             return render_detail(ext, str(exc), edited_text, 400)
-        records.write(review)
+        try:
+            records.write(review)
+        except RecordConflictError:
+            return render_detail(
+                ext,
+                "Another decision was saved in the same second. Your submission was not saved. "
+                "Copy your draft, reload the page and review the history before trying again.",
+                edited_text,
+                409,
+                submitted_by=review.reviewer,
+                note=review.note,
+            )
         return RedirectResponse(f"/extraction/{extraction_id}", status_code=303)
 
     return app

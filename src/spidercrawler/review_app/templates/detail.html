@@ -30,7 +30,7 @@ Model <code>{{ brief.model_id }}</code> ({{ brief.effort }}), {{ brief.steps }} 
 <h2>Decide</h2>
 <form method="post" action="/extraction/{{ ext.id }}/decide">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <p>Reviewer <input name="reviewer" value="{{ reviewer }}"> Note <input name="note" size="50"></p>
+  <p>Reviewer <input name="reviewer" value="{{ reviewer }}"> Note <input name="note" size="50" value="{{ note }}"></p>
   <p><button name="decision" value="approve" {% if not can_approve %}disabled title="Blocked or failed: edit so it passes the verifier"{% endif %}>Approve</button>
      <button name="decision" value="reject">Reject</button>
      <button name="decision" value="edit">Save edit (re-verified)</button></p>

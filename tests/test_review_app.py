@@ -191,6 +191,25 @@ def test_unknown_extraction_is_404(tmp_path):
     assert client.get("/extraction/nope").status_code == 404
 
 
+def test_same_second_retry_and_conflict(tmp_path, monkeypatch):
+    from html import unescape
+
+    store, ext, client = setup(tmp_path)
+    monkeypatch.setattr("spidercrawler.router.utcnow", lambda: datetime(2026, 11, 2, tzinfo=UTC))
+    for _ in range(2):
+        assert post(client, ext, decision="reject", note="first").status_code == 303
+    (original,) = store.iter(Review)
+    draft = make().model_dump_json(indent=4)
+    response = post(
+        client, ext, decision="edit", edited_json=draft, reviewer="Second", note="<synthetic>"
+    )
+    assert response.status_code == 409
+    assert "reload" in response.text and "first" in response.text
+    assert draft in unescape(response.text)
+    assert 'value="Second"' in response.text and 'value="&lt;synthetic&gt;"' in response.text
+    assert list(store.iter(Review)) == [original]
+
+
 def test_reject(tmp_path):
     store, ext, client = setup(tmp_path, output=blocked_output())
     assert post(client, ext, decision="reject", note="wrong").status_code == 303
