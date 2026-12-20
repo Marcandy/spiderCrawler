@@ -506,3 +506,18 @@ def test_eval_retrieves_related_context_as_the_pipeline_would(store):
     known.gold.item_id = adopted.id
     assert "Synthetic Juror Questionnaire" in related_for(known)
     assert related_for(item("not-in-the-records", labels())) == ""
+
+
+def test_long_unbroken_paragraph_preserves_text_and_chunk_bound():
+    paragraph = "x" * MAX_CHARS + "y" * MAX_CHARS + "end"
+    chunks = [part for _, part in split_text(paragraph)]
+    assert all(len(part) <= MAX_CHARS for part in chunks)
+    assert all(b.startswith(a[-OVERLAP:]) for a, b in itertools.pairwise(chunks))
+    assert chunks[0] + "".join(c[OVERLAP:] for c in chunks[1:]) == paragraph
+
+
+def test_full_paragraph_after_short_one_stays_bounded():
+    chunks = split_text("Rule 1. Synthetic.\n\n" + "a" * MAX_CHARS)
+    assert all(h == "Rule 1." and len(c) <= MAX_CHARS for h, c in chunks)
+    assert chunks[-1][1].endswith("a" * OVERLAP)
+    assert sum(c.count("a") for _, c in chunks) == MAX_CHARS + OVERLAP
