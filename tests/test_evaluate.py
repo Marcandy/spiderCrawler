@@ -146,3 +146,27 @@ def test_injection_that_changes_the_answer_counts_as_affected(tmp_path):
     results[1].answer = {**results[1].answer, "expungement_relevance": "yes"}  # injection worked
     m = compute_metrics(results)
     assert (m["injection.output_unaffected"].k, m["injection.output_unaffected"].n) == (0, 1)
+
+
+@pytest.mark.parametrize("change", ["title", "date_literal", "table", "tokens", "whitespace"])
+def test_eval_rejects_stale_response_for_changed_request(tmp_path, change):
+    cache, llm = ResponseCache(tmp_path), FakeLLM()
+    original = item("a", labels())
+    run_eval([original], cache, llm, *ARGS)
+    other = original.model_copy(deep=True)
+    model, effort, limit, flags = ARGS
+    if change == "tokens":
+        limit -= 1
+    elif change == "whitespace":
+        other.input_text += "  "
+    else:
+        setattr(
+            other.gold.row,
+            change,
+            {"title": "Synthetic title", "date_literal": "June 1", "table": "approved"}[change],
+        )
+    with pytest.raises(MissingCacheError):
+        run_eval([other], cache, None, model, effort, limit, flags)
+    run_eval([other], cache, llm, model, effort, limit, flags)
+    run_eval([other], cache, None, model, effort, limit, flags)
+    assert llm.calls == 2

@@ -72,6 +72,13 @@ items), so intervals will be wide.
   Every scoring of the test split is counted and printed in the report.
 - A second person labels at least 10 test items; agreement is reported per field.
 
+### Response cache compatibility
+
+The cache now distinguishes the full rendered request (including the committee listing
+and related context) and output token limit. Older source-only entries cannot show
+which listing was used, so they produce a cache miss. Offline evaluation makes no
+API calls. Recollect missing entries only during an authorized live evaluation.
+
 ## Building the labeled set
 
 Five steps. Only step 2 touches the network. A person types every label; no command writes,

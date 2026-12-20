@@ -5,6 +5,7 @@ is an error rather than a silent API call. `live=True` calls the API and fills t
 Only labeled items are scored. Counts are reported with 95% Wilson intervals.
 """
 
+import hashlib
 import json
 import math
 import re
@@ -23,7 +24,7 @@ from spidercrawler.extractor import (
     call_conversation,
     load_prompt,
 )
-from spidercrawler.normalize import content_hash, for_matching
+from spidercrawler.normalize import for_matching
 from spidercrawler.records import Extraction
 from spidercrawler.repair import combined_result, repair_flags, run_attempts
 from spidercrawler.schema import ChangeSummary
@@ -119,10 +120,12 @@ def _score(ext: Extraction, labels, input_text: str) -> tuple[dict[str, bool], d
     return correct, answer, len(quotes), sum(for_matching(q) not in source for q in quotes)
 
 
-def model_input_hash(input_text: str, related: str = "") -> str:
-    """Cache key part for what the model read. Related context changes as the corpus grows,
-    so it is part of the key; without it the key is what it always was."""
-    return content_hash(f"{input_text}\x1f{related}" if related else input_text)
+def model_input_hash(item: EvalItem, max_tokens: int, related: str = "") -> str:
+    """Cache only exact requests. Source-only keys cannot identify the committee listing."""
+    gold = item.gold
+    row = RowContext(gold.row.table, gold.row.title, gold.row.date_literal, gold.rule_prefix)
+    message = build_user_message(item.input_text, row, related)
+    return hashlib.sha256(f"{max_tokens}\n{message}".encode()).hexdigest()
 
 
 def evaluate_item(
@@ -141,7 +144,7 @@ def evaluate_item(
     assert labels is not None
     system, prompt_version = load_prompt(prompt)
     row = RowContext(gold.row.table, gold.row.title, gold.row.date_literal, gold.rule_prefix)
-    input_hash = model_input_hash(item.input_text, related)
+    input_hash = model_input_hash(item, max_tokens, related)
 
     def call(messages: list[dict], number: int, digest: str):
         key = ResponseCache.key(prompt_version, model, effort, input_hash, number, digest)
@@ -317,7 +320,7 @@ def run_eval(
             for i in labeled
             if cache.get(
                 ResponseCache.key(
-                    version, model, effort, model_input_hash(i.input_text, related_for(i))
+                    version, model, effort, model_input_hash(i, max_tokens, related_for(i))
                 )
             )
             is None

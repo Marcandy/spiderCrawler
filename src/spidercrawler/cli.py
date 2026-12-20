@@ -700,7 +700,7 @@ def eval_assist(
 
     from spidercrawler import assist_eval as ae
     from spidercrawler.eval_data import INJECTIONS, REGEX_VISIBLE_INJECTIONS, load_items
-    from spidercrawler.evaluate import MissingCacheError, run_eval
+    from spidercrawler.evaluate import MissingCacheError, model_input_hash, run_eval
     from spidercrawler.extractor import ResponseCache
 
     config = load_config(config_path)
@@ -728,7 +728,6 @@ def eval_assist(
         import anthropic
 
         from spidercrawler.extractor import load_prompt
-        from spidercrawler.normalize import content_hash
 
         client, (_, version) = anthropic.Anthropic(), load_prompt()
         agent, baseline, pairs = [], [], []
@@ -738,7 +737,7 @@ def eval_assist(
                     version,
                     config.extractor.model,
                     config.extractor.effort,
-                    content_hash(by_id[item_id].input_text),
+                    model_input_hash(by_id[item_id], config.limits.max_output_tokens),
                 )
                 output = cache.get(key).output  # type: ignore[union-attr]
                 a, b = ae.run_cases(by_id[item_id], output, client, config, Path(root), seed)
