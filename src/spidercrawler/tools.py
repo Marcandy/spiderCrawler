@@ -81,7 +81,7 @@ class Toolbox:
         raise ToolInputError(f"no item with id {item_id!r}")
 
     def _documents(self, item: Item) -> list[Document]:
-        docs = {d.url: d for d in self.records.iter(Document) if d.item_id == item.id}
+        docs = self.records.latest_documents(item.id).get(item.id, {})
         return [docs[u] for u in item.doc_urls if u in docs]
 
     def _reviews(self, extraction_id: str) -> list[Review]:
