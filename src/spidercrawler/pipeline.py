@@ -306,9 +306,7 @@ def _extract(
     model, effort = config.extractor.model, config.extractor.effort
     # Prompt v2 only: an index of source documents and titles, never of model outputs.
     index = open_index(records, config.sources) if config.extractor.prompt == "v2" else None
-    docs_by_item: dict[str, dict[str, Document]] = {}
-    for doc in records.iter(Document):
-        docs_by_item.setdefault(doc.item_id, {})[doc.url] = doc
+    docs_by_item = records.latest_documents()
     current_table = {k.item.id: k.current_table for k in known.values()}
 
     for item in sorted(records.iter(Item), key=lambda i: i.first_seen_run):

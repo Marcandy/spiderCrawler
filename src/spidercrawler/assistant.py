@@ -291,7 +291,7 @@ def assist(
     """Run the assistant on one stored extraction and write its brief. Writes nothing else."""
     items = {i.id: i for i in records.iter(Item)}
     item = items[extraction.item_id]
-    docs = {d.url: d for d in records.iter(Document) if d.item_id == item.id}
+    docs = records.latest_documents(item.id).get(item.id, {})
     ordered = [docs[u] for u in item.doc_urls if u in docs]
     outcome = run_assistant(
         client,

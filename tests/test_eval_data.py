@@ -122,3 +122,31 @@ def test_status_counts(tmp_path):
     make_injection(src, root, "dev", variant=1)
     assert status(root)["dev"] == {"total": 2, "labeled": 0, "synthetic": 1, "expungement_yes": 0}
     assert len(load_items(root, "dev")) == 2 and load_items(root, "test") == []
+
+
+@pytest.mark.parametrize(
+    ("doc_id", "days", "expected"),
+    [("doc-0", 1, "replacement"), ("doc-9", -1, "original"), ("doc-9", 0, "replacement")],
+)
+def test_export_uses_latest_version_for_this_item(tmp_path, doc_id, days, expected):
+    from datetime import timedelta
+
+    store, item = setup(tmp_path, "original")
+    doc = next(store.iter(Document))
+    store.write(
+        doc.model_copy(
+            update={"id": doc_id, "text": "replacement", "fetched_at": T0 + timedelta(days=days)}
+        )
+    )
+    store.write(
+        doc.model_copy(
+            update={
+                "id": "doc-other",
+                "item_id": "other",
+                "text": "foreign",
+                "fetched_at": T0 + timedelta(days=3),
+            }
+        )
+    )
+    folder = export_item(store, item, "dev", tmp_path / "eval", "Pa.R.Crim.P.", "approved")
+    assert (folder / "input.txt").read_text() == expected

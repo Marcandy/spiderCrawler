@@ -72,13 +72,7 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
     def context(ext: Extraction) -> tuple[Item, str, RowContext, list[Document]]:
         items = {i.id: i for i in records.iter(Item)}
         item = items[ext.item_id]
-        docs: dict[str, Document] = {}
-        for doc in records.iter(Document):
-            if doc.item_id != item.id:
-                continue
-            prev = docs.get(doc.url)
-            if prev is None or (doc.fetched_at, doc.id) > (prev.fetched_at, prev.id):
-                docs[doc.url] = doc
+        docs = records.latest_documents(item.id).get(item.id, {})
         ordered = [docs[u] for u in item.doc_urls if u in docs]
         tables = {k.item.id: k.current_table for k in load_known(records).values()}
         prefix = next((s.rule_prefix for s in config.sources if s.id == item.source_id), "")

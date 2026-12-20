@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from spidercrawler.records import Document, Item, RecordStore
+from spidercrawler.records import Item, RecordStore
 
 Split = Literal["dev", "test"]
 
@@ -79,7 +79,7 @@ def export_item(
     records: RecordStore, item: Item, split: Split, root: Path, rule_prefix: str, table: str
 ) -> Path:
     """Write input.txt and an unlabeled gold.json. Never overwrites an existing gold file."""
-    docs = {d.url: d for d in records.iter(Document) if d.item_id == item.id}
+    docs = records.latest_documents(item.id).get(item.id, {})
     missing = [u for u in item.doc_urls if u not in docs]
     if missing:
         raise ValueError(f"{item.id}: documents not fetched yet: {missing}")

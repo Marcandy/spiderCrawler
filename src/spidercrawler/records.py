@@ -302,6 +302,18 @@ class RecordStore:
         for path in sorted(folder.glob("*.json")):
             yield record_type.model_validate_json(path.read_text(encoding="utf-8"))
 
+    def latest_documents(self, item_id: str | None = None) -> dict[str, dict[str, Document]]:
+        """Current documents by item and URL, independent of content-hash filename order."""
+        items: dict[str, dict[str, Document]] = {}
+        for doc in self.iter(Document):
+            if item_id is not None and doc.item_id != item_id:
+                continue
+            docs = items.setdefault(doc.item_id, {})
+            prev = docs.get(doc.url)
+            if prev is None or (doc.fetched_at, doc.id) > (prev.fetched_at, prev.id):
+                docs[doc.url] = doc
+        return items
+
     def latest_run(self) -> Run | None:
         runs = list(self.iter(Run))
         return max(runs, key=lambda r: r.started_at) if runs else None
