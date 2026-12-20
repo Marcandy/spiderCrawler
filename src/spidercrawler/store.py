@@ -8,7 +8,17 @@ import json
 import sqlite3
 from pathlib import Path
 
-from spidercrawler.records import Document, Extraction, Item, ItemEvent, RecordStore, Review, Run
+from spidercrawler.records import (
+    Brief,
+    Document,
+    Extraction,
+    Item,
+    ItemEvent,
+    RecordStore,
+    Review,
+    Run,
+)
+from spidercrawler.router import effective_status
 
 SCHEMA = """
 CREATE TABLE items (
@@ -161,6 +171,10 @@ def rebuild(records: RecordStore, db_path: Path) -> sqlite3.Connection:
                     for d in records.iter(Document)
                 ],
             )
+            # The SQL queue uses the review page's status. The payload keeps the raw record.
+            briefs: dict[str, list[Brief]] = {}
+            for brief in records.iter(Brief):
+                briefs.setdefault(brief.extraction_id, []).append(brief)
             conn.executemany(
                 "INSERT INTO extractions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
@@ -173,7 +187,7 @@ def rebuild(records: RecordStore, db_path: Path) -> sqlite3.Connection:
                         e.schema_version,
                         e.input_hash,
                         e.verifier_status,
-                        e.queue_status,
+                        effective_status(e, briefs.get(e.id, [])),
                         e.confidence,
                         e.error,
                         e.input_tokens,
