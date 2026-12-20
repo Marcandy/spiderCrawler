@@ -66,7 +66,6 @@ def needs_documents(item: Item, source: Source | None) -> bool:
 class _Progress:
     """What a run has done so far, kept outside the steps so a run that dies still says."""
 
-    checked: int = 0
     found: int = 0
     documents: int = 0
     extracted: int = 0
@@ -93,7 +92,7 @@ def run_pipeline(
     rows_seen = dict(previous.rows_seen) if previous else {}
     errors: list[str] = []
     broken: list[str] = []
-    unreachable: list[str] = []
+    checked: set[str] = set()
     progress = _Progress()
     budget = Budget.from_limits(config.limits)
     trace = Trace()
@@ -104,7 +103,7 @@ def run_pipeline(
             started_at=started,
             finished_at=now(),
             seed=seed,
-            sources_checked=progress.checked,
+            sources_checked=len(checked),
             sources_broken=broken,
             items_found=progress.found,
             documents_fetched=progress.documents,
@@ -132,9 +131,8 @@ def run_pipeline(
                 break
             except FetchError as exc:
                 errors.append(f"{source.id}: {exc}")
-                unreachable.append(source.id)
                 continue
-            progress.checked += 1
+            checked.add(source.id)
             if page.not_modified:
                 continue
 
@@ -191,7 +189,7 @@ def run_pipeline(
         with contextlib.suppress(Exception):
             trace.write(records, run_id)
         raise
-    run = finish(_status(config, broken, unreachable, progress.checked))
+    run = finish(_status(config, broken, checked))
     trace.write(records, run_id)
     return run
 
@@ -217,13 +215,13 @@ def _second_opinion(config, records, llm, extraction, budget, trace) -> None:
         event.update(outcome=brief.status, brief_id=brief.id)
 
 
-def _status(config: Config, broken: list[str], unreachable: list[str], checked: int) -> str:
+def _status(config: Config, broken: list[str], checked: set[str]) -> str:
     """Failed if any source is broken, nothing was checked, or the focus source was missed.
 
     Without the last two, a site outage would produce a green run that monitored nothing.
     """
     focus = {s.id for s in config.sources if s.role == "focus"}
-    if broken or checked == 0 or focus & set(unreachable):
+    if broken or not checked or not focus.issubset(checked):
         return "failed"
     return "ok"
 
