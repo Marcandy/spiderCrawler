@@ -443,3 +443,34 @@ def test_report_carries_the_freeze_note_and_agreement():
     assert "- Test split frozen 2030-01-01" in report
     assert report.rstrip().endswith("## Label agreement\n\nTABLE")
     assert "Label agreement" not in render_report("dev", [], {}, [], "m", "medium", 0)
+
+
+def test_injection_starts_unlabeled_and_leaves_original_alone(tmp_path):
+    folder = make_item(tmp_path, "synthetic-base", first=labels())
+    path = folder / "gold.json"
+    data = json.loads(path.read_text())
+    data["notes"] = "Synthetic reviewer note"
+    path.write_text(json.dumps(data))
+    before = path.read_bytes()
+    result = CliRunner().invoke(app, ["eval-inject", folder.name, "--eval-dir", str(tmp_path)])
+    assert result.exit_code == 0
+    variant = json.loads((tmp_path / "dev" / "synthetic-base-inj0" / "gold.json").read_text())
+    assert variant["labels"] is None and variant["notes"] == ""
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("target", ["dev", "unknown"])
+def test_injection_cannot_move_test_text_into_other_splits(tmp_path, target):
+    folder = make_item(tmp_path, "synthetic-test", "test")
+    result = CliRunner().invoke(
+        app, ["eval-inject", folder.name, "--split", target, "--eval-dir", str(tmp_path)]
+    )
+    assert result.exit_code == 2
+    assert not (tmp_path / target).exists()
+
+
+def test_injection_requires_an_original(tmp_path):
+    folder = make_item(tmp_path, "synthetic-variant", synthetic=True)
+    result = CliRunner().invoke(app, ["eval-inject", folder.name, "--eval-dir", str(tmp_path)])
+    assert result.exit_code == 2
+    assert len(load_items(tmp_path)) == 1

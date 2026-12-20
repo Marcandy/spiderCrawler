@@ -214,6 +214,8 @@ def eval_inject(
         ]
     else:
         assert item_id
+        if split not in ("dev", "test"):
+            raise typer.BadParameter("split must be dev or test")
         slots = [(item_id, variant, split)]
     for base, number, target in slots:
         matches = list(eval_dir.glob(f"*/{base}"))
@@ -224,10 +226,10 @@ def eval_inject(
             continue  # made by an earlier call
         try:
             require_unfrozen(eval_dir, target, "add items to it")
-        except FreezeError as exc:
+            folder = make_injection(matches[0], eval_dir, target, number)  # type: ignore[arg-type]
+        except (FreezeError, ValueError) as exc:
             typer.echo(f"error: {exc}", err=True)
             raise typer.Exit(2) from exc
-        folder = make_injection(matches[0], eval_dir, target, number)  # type: ignore[arg-type]
         typer.echo(f"wrote {folder}")
 
 
