@@ -9,6 +9,7 @@
 
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
+{% if not source_matches %}<p class="error">The latest source text differs from the extraction input. Check the original before deciding. Edits cannot be verified against this version.</p>{% endif %}
 {% if ext.flags %}<h2>Flags: check these before deciding</h2>
 <ul class="flags">{% for f in ext.flags %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
 {% if ext.verifier_notes %}<h2>Verifier reasons</h2>
@@ -44,7 +45,7 @@ Model <code>{{ brief.model_id }}</code> ({{ brief.effort }}), {{ brief.steps }} 
 <p>Matched by rule number or by words in the title, not by meaning. The reason is shown; check it.</p>
 <ul>{% for l in links %}<li>{{ l.title }} <code>{{ l.item_id }}</code>: {{ l.reason }}</li>{% endfor %}</ul>{% endif %}
 
-<h2>Source text the model saw</h2>
+<h2>{% if source_matches %}Source text the model saw{% else %}Latest available source text{% endif %}</h2>
 <pre>{% for d in docs %}{{ d.text }}
 
 {% endfor %}</pre>
