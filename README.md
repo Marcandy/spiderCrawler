@@ -87,7 +87,7 @@ Four steps, in this order. `uv run spidercrawler doctor` shows which are still m
    a secret, not a variable, because this repository's Actions logs are public.
 2. Enable Pages: Settings → Pages → Source: **GitHub Actions**.
 3. Run the **Weekly run** workflow once by hand with `seed: true`. It records the existing
-   items as history and creates the `data` branch. Scheduled runs refuse to start before it.
+   items as history and creates the `data` branch. Scheduled runs require a successful seed run.
 4. Add the repository secret `ANTHROPIC_API_KEY`. Without it, runs record
    "extraction skipped".
 
