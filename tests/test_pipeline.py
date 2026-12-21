@@ -359,8 +359,10 @@ def test_budget_stops_extraction_and_items_wait(tmp_path, site):
 
 
 def test_without_llm_client_extraction_is_skipped_and_logged(tmp_path, site):
-    result = run(site, RecordStore(tmp_path), seed=True)
-    assert any(e.startswith("extraction skipped") for e in result.errors)
+    store = RecordStore(tmp_path)
+    run(site, store, seed=True)
+    result = run(site, store)
+    assert any(e.startswith("extraction skipped: no LLM client") for e in result.errors)
     assert result.status == "ok"
 
 
@@ -396,3 +398,24 @@ def test_cap_must_cover_every_focus_source(tmp_path, site):
     config = make_config(cap=2)
     config.sources[1] = config.sources[1].model_copy(update={"role": "focus"})
     assert run(site, RecordStore(tmp_path), seed=True, config=config).status == "failed"
+
+
+def test_full_reseed_defers_pending_extractions(tmp_path, site):
+    store = RecordStore(tmp_path)
+    run(site, store, seed=True)
+    site.pages[CRIM] = with_new_proposed_row(site.pages[CRIM])
+    assert run(site, store).documents_fetched == 1
+    llm = FakeLLM()
+    seeded = run(site, store, seed=True, llm=llm)
+    assert llm.calls == seeded.extractions_made == seeded.tokens_used == 0
+    assert not list(store.iter(Extraction))
+    assert run(site, store, llm=llm).extractions_made == llm.calls == 1
+
+
+def test_targeted_seed_keeps_unrelated_focus_work(tmp_path, site):
+    store = RecordStore(tmp_path)
+    run(site, store, seed=True)
+    site.pages[CRIM] = with_new_proposed_row(site.pages[CRIM])
+    llm = FakeLLM()
+    result = run(site, store, seed=True, seed_only=frozenset({"evidence"}), llm=llm)
+    assert result.extractions_made == llm.calls == 1
