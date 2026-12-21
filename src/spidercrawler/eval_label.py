@@ -222,6 +222,7 @@ class FreezeState:
     changed: list[str] = field(default_factory=list)  # labels or text differ from the manifest
     missing: list[str] = field(default_factory=list)  # frozen, but gone from disk
     added: list[str] = field(default_factory=list)  # on disk, but not frozen
+    duplicates: list[str] = field(default_factory=list)
 
     @property
     def frozen(self) -> bool:
@@ -229,12 +230,13 @@ class FreezeState:
 
     @property
     def intact(self) -> bool:
-        return self.frozen and not (self.changed or self.missing or self.added)
+        return self.frozen and not self.problems()
 
     def problems(self) -> list[str]:
         return [
             f"{label}: {', '.join(ids)}"
             for label, ids in (
+                ("duplicate test item IDs", self.duplicates),
                 ("changed since the freeze", self.changed),
                 ("missing", self.missing),
                 ("added after the freeze", self.added),
@@ -253,14 +255,21 @@ def _fingerprint(item: EvalItem) -> FrozenItem:
     )
 
 
+def _duplicate_ids(items: list[EvalItem]) -> list[str]:
+    counts = Counter(item.gold.id for item in items)
+    return sorted(key for key, count in counts.items() if count > 1)
+
+
 def freeze_state(root: Path) -> FreezeState:
     path = root / MANIFEST
     if not path.exists():
         return FreezeState(None)
     manifest = FreezeManifest.model_validate_json(path.read_text(encoding="utf-8"))
-    on_disk = {i.gold.id: _fingerprint(i) for i in load_items(root, manifest.split)}
+    items = load_items(root, manifest.split)
+    on_disk = {i.gold.id: _fingerprint(i) for i in items}
     return FreezeState(
         manifest,
+        duplicates=_duplicate_ids(items),
         changed=sorted(i for i, f in manifest.items.items() if i in on_disk and on_disk[i] != f),
         missing=sorted(set(manifest.items) - set(on_disk)),
         added=sorted(set(on_disk) - set(manifest.items)),
@@ -291,6 +300,8 @@ def freeze(root: Path, refreeze: bool = False, now: datetime | None = None) -> F
     items = load_items(root, "test")
     if not items:
         raise FreezeError("no test items to freeze")
+    if duplicates := _duplicate_ids(items):
+        raise FreezeError(f"duplicate test item IDs: {', '.join(duplicates)}")
     unlabeled = [i.gold.id for i in items if i.gold.labels is None]
     if unlabeled:
         raise FreezeError(f"unlabeled test items: {', '.join(unlabeled)}")
