@@ -25,7 +25,7 @@ def clean_env(monkeypatch):
     monkeypatch.delenv(API_KEY_ENV, raising=False)
 
 
-def add_run(data_dir, seed, minute=0):
+def add_run(data_dir, seed, minute=0, status="ok"):
     started = datetime(2030, 1, 1, 0, minute, tzinfo=UTC)
     RecordStore(data_dir).write(
         Run(
@@ -37,7 +37,7 @@ def add_run(data_dir, seed, minute=0):
             items_found=0,
             documents_fetched=0,
             requests_made=9,
-            status="ok",
+            status=status,
         )
     )
 
@@ -161,3 +161,16 @@ def test_no_secret_value_is_ever_printed(tmp_path, monkeypatch, email, args):
     assert "ok      API key: set" in result.output  # the checks ran and saw the values
     assert KEY not in result.output and "SECRET-VALUE" not in result.output
     assert "secret.person" not in result.output and "oops" not in result.output
+
+
+def test_failed_seed_does_not_unlock_live_checks(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    add_run(data, seed=True, status="failed")
+    add_run(data, seed=False, minute=1)
+    assert checks(tmp_path, monkeypatch)["records"].status == "warn"
+    check = checks(tmp_path, monkeypatch, live=True)["records"]
+    assert check.blocks_run and "successful seed" in check.detail
+    assert cli(tmp_path, "--live").exit_code == 1
+    add_run(data, seed=True, minute=2)
+    add_run(data, seed=True, minute=3, status="failed")
+    assert cli(tmp_path, "--live").exit_code == 0

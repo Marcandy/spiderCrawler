@@ -121,13 +121,14 @@ def _has_data_branch(repo: Path) -> bool:
 def _records_check(data_dir: Path, repo: Path, live: bool) -> Check:
     name = "records"
     runs = list(RecordStore(data_dir).iter(Run))
-    if any(r.seed for r in runs):
-        return Check(name, "ok", f"{len(runs)} runs in {data_dir}, with a seed run")
+    if any(r.seed and r.status == "ok" for r in runs):
+        return Check(name, "ok", f"{len(runs)} runs in {data_dir}, with a successful seed run")
     seed_fix = (
         "dispatch the 'Weekly run' workflow with seed: true; locally, `spidercrawler run --seed`"
     )
     if runs:
-        detail = f"{len(runs)} runs in {data_dir}, but no seed run"
+        missing = "no successful seed run" if any(r.seed for r in runs) else "no seed run"
+        detail = f"{len(runs)} runs in {data_dir}, but {missing}"
         fix = seed_fix
     elif _has_data_branch(repo):
         detail = f"no records in {data_dir}, but a data branch exists"
