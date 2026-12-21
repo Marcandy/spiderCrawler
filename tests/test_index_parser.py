@@ -129,3 +129,16 @@ def test_javascript_links_are_never_documents():
       <a href="javascript:alert(1)//x.pdf">Rule 1</a></td><td>March 1, 2027</td></tr></tbody></table>"""
     (row,) = parse_committee_page(html, CRIM_URL).rows
     assert row.doc_urls == ()
+
+
+def test_rows_without_any_usable_document_links_fail_health(crim_html):
+    import re
+
+    broken = re.sub(r"\.pdf", ".html", crim_html, flags=re.I)
+    page = parse_committee_page(broken, CRIM_URL)
+    assert page.rows and all(row.item_key is None for row in page.rows)
+    for known in (0, 117):
+        health = check_health(page, known)
+        assert not health.ok and "PDF" in health.reasons[0]
+    mixed = parse_committee_page(with_new_proposed_row(broken), CRIM_URL)
+    assert check_health(mixed, known_items=117).ok

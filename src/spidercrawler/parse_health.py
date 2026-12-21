@@ -15,8 +15,10 @@ class Health:
 
 
 def check_health(result: ParseResult, known_items: int) -> Health:
-    """Broken if an expected table is missing, or the page has no rows when it used to."""
+    """Check table structure, unexpected empty pages and complete loss of PDF links."""
     reasons = [f"missing table: {t}" for t in sorted(EXPECTED_TABLES - result.tables_found)]
+    if result.rows and not any(row.item_key for row in result.rows):
+        reasons.append(f"no PDF links found in {len(result.rows)} parsed rows")
     if not result.rows and known_items > 0:
         reasons.append(f"no rows parsed, but {known_items} items were seen before")
     return Health(ok=not reasons, reasons=reasons)
