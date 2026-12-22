@@ -81,7 +81,17 @@ jobs:
 
       - name: Job summary
         if: always()
-        run: uv run spidercrawler summary --data-dir data-branch/data >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          # Only this invocation's append-only run files will be untracked before commit.
+          new_runs=""
+          if [ -d data-branch/data/runs ]; then
+            new_runs=$(git -C data-branch ls-files --others --exclude-standard -- 'data/runs/*.json')
+          fi
+          if [ -n "$new_runs" ]; then
+            uv run spidercrawler summary --data-dir data-branch/data >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No new run recorded. Check preflight and pipeline logs." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Commit new records to the data branch
         if: always()
