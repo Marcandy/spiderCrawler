@@ -144,8 +144,12 @@ jobs:
         run: |
           uv run spidercrawler review-notice --data-dir data-branch/data > notice.md
           title=$(uv run spidercrawler review-notice --data-dir data-branch/data --title)
-          mapfile -t open < <(gh issue list --label review-needed --state open \
+          numbers=$(gh issue list --label review-needed --state open \
             --json number --jq 'sort_by(.number) | .[].number')
+          open=()
+          if [ -n "$numbers" ]; then
+            mapfile -t open <<< "$numbers"
+          fi
           if [ -s notice.md ]; then
             if [ "${#open[@]}" -gt 0 ]; then
               gh issue edit "${open[0]}" --title "$title" --body-file notice.md
