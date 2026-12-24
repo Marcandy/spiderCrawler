@@ -15,8 +15,8 @@ from typing import Literal
 import yaml
 from pydantic import ValidationError
 
-from spidercrawler.config import CONTACT_EMAIL_ENV, PLACEHOLDER_EMAIL, load_config
-from spidercrawler.extractor import PROMPT_PATH
+from spidercrawler import extractor
+from spidercrawler.config import CONTACT_EMAIL_ENV, PLACEHOLDER_EMAIL, Config, load_config
 from spidercrawler.records import RecordStore, Run
 
 API_KEY_ENV = "ANTHROPIC_API_KEY"
@@ -44,7 +44,7 @@ class Check:
         return f"::{level} title={self.name}::{self.detail}. Fix: {self.fix}"
 
 
-def _config_check(config_path: Path) -> Check:
+def _config_check(config_path: Path) -> tuple[Check, Config | None]:
     try:
         config = load_config(config_path)
     except (OSError, ValidationError, yaml.YAMLError, AttributeError, TypeError) as exc:
@@ -55,20 +55,16 @@ def _config_check(config_path: Path) -> Check:
             f"{config_path} does not load ({type(exc).__name__})",
             "restore it from the repository, or pass --config",
             blocks_run=True,
-        )
-    return Check("sources.yaml", "ok", f"{len(config.sources)} sources")
+        ), None
+    return Check("sources.yaml", "ok", f"{len(config.sources)} sources"), config
 
 
-def _email_check(config_path: Path, env: Mapping[str, str]) -> Check:
+def _email_check(config: Config | None, env: Mapping[str, str]) -> Check:
     name = "contact email"
     fix = (
         f"add the repository secret {CONTACT_EMAIL_ENV} ({SECRETS_PAGE}); "
         f"locally, export {CONTACT_EMAIL_ENV}"
     )
-    try:
-        config = load_config(config_path)
-    except Exception:
-        config = None
     if config is not None and config.has_contact_email:
         return Check(name, "ok", "set")
     in_env = bool(env.get(CONTACT_EMAIL_ENV, "").strip())
@@ -91,12 +87,16 @@ def _api_key_check(env: Mapping[str, str]) -> Check:
 
 
 def _prompt_check(prompt_path: Path) -> Check:
-    if prompt_path.is_file():
+    try:
+        usable = bool(prompt_path.read_text(encoding="utf-8").strip())
+    except (OSError, UnicodeError):
+        usable = False
+    if usable:
         return Check("prompt file", "ok", prompt_path.name)
     return Check(
         "prompt file",
         "missing",
-        f"{prompt_path} does not exist",
+        f"{prompt_path} is missing, empty or unreadable",
         "restore prompts/ from the repository",
         blocks_run=True,
     )
@@ -159,15 +159,19 @@ def run_checks(
     config_path: Path,
     data_dir: Path,
     env: Mapping[str, str] | None = None,
-    prompt_path: Path = PROMPT_PATH,
+    prompt_path: Path | None = None,
     repo: Path = Path("."),
     live: bool = False,
 ) -> list[Check]:
     """Every check, in the order a first-time setup fixes them. `live`: for a non-seed run."""
     env = os.environ if env is None else env
+    config_check, config = _config_check(config_path)
+    if prompt_path is None:
+        version = config.extractor.prompt if config else "v1"
+        prompt_path = extractor.PROMPTS / f"extract_{version}.md"
     return [
-        _config_check(config_path),
-        _email_check(config_path, env),
+        config_check,
+        _email_check(config, env),
         _api_key_check(env),
         _prompt_check(prompt_path),
         _records_check(data_dir, repo, live),

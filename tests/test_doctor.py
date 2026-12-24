@@ -174,3 +174,24 @@ def test_failed_seed_does_not_unlock_live_checks(tmp_path, monkeypatch):
     add_run(data, seed=True, minute=2)
     add_run(data, seed=True, minute=3, status="failed")
     assert cli(tmp_path, "--live").exit_code == 0
+
+
+def test_doctor_requires_selected_prompt(tmp_path, monkeypatch):
+    import spidercrawler.extractor as extractor
+
+    config = tmp_path / "sources.yaml"
+    config.write_text(SOURCES.read_text().replace("prompt: v1", "prompt: v2"))
+    monkeypatch.setattr(extractor, "PROMPTS", tmp_path)
+    missing = checks(tmp_path, monkeypatch, config_path=config)["prompt file"]
+    assert missing.blocks_run and "extract_v2.md" in missing.detail
+    (tmp_path / "extract_v2.md").write_text("Synthetic prompt")
+    ready = checks(tmp_path, monkeypatch, config_path=config)["prompt file"]
+    assert ready.status == "ok" and ready.detail == "extract_v2.md"
+
+
+@pytest.mark.parametrize("body", [b"  ", b"invalid-utf8-\xff"])
+def test_unusable_prompt_blocks_without_echoing_content(tmp_path, monkeypatch, body):
+    path = tmp_path / "synthetic.md"
+    path.write_bytes(body)
+    check = checks(tmp_path, monkeypatch, prompt_path=path)["prompt file"]
+    assert check.blocks_run and "invalid-utf8" not in check.line()
