@@ -42,6 +42,11 @@ jobs:
             git worktree add data-branch FETCH_HEAD
             git -C data-branch switch -c data
           else
+            status=$?
+            if [ "$status" -ne 2 ]; then
+              echo "::error::Could not check the data branch (git exit $status)."
+              exit "$status"
+            fi
             git worktree add --orphan -b data data-branch
           fi
 
@@ -131,7 +136,13 @@ jobs:
             git fetch --depth=1 origin data
             git worktree add data-branch FETCH_HEAD
           else
-            mkdir -p data-branch/data
+            status=$?
+            if [ "$status" -eq 2 ]; then
+              echo "::error::No data branch. Complete a successful seed run first."
+            else
+              echo "::error::Could not check the data branch (git exit $status)."
+            fi
+            exit "$status"
           fi
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
