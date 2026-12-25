@@ -120,7 +120,16 @@ def _has_data_branch(repo: Path) -> bool:
 
 def _records_check(data_dir: Path, repo: Path, live: bool) -> Check:
     name = "records"
-    runs = list(RecordStore(data_dir).iter(Run))
+    try:
+        runs = list(RecordStore(data_dir).iter(Run))
+    except (OSError, UnicodeDecodeError, ValidationError) as exc:
+        return Check(
+            name,
+            "missing",
+            f"cannot read run history ({type(exc).__name__})",
+            "check file permissions and restore damaged run records from the data branch",
+            blocks_run=True,
+        )
     if any(r.seed and r.status == "ok" for r in runs):
         return Check(name, "ok", f"{len(runs)} runs in {data_dir}, with a successful seed run")
     seed_fix = (
