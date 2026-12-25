@@ -98,7 +98,9 @@ def score_links(
 
 def render_score(score: RetrievalScore) -> str:
     lines = ["# Retrieval eval: linking an adoption to its proposal", ""]
-    if score.recall.n == 0:
+    if score.recall.n == 0 and score.no_proposal:
+        lines.append("_The labeled items have no recorded proposal to score._")
+    elif score.recall.n == 0:
         lines.append("_Pending: no link is labeled yet (`spidercrawler eval-link`)._")
     else:
         lines += [
