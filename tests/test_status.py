@@ -166,3 +166,16 @@ def test_page_carries_last_success_for_the_client_side_staleness_check(tmp_path)
     html = (tmp_path / "site" / "index.html").read_text()
     assert f'data-last-ok="{(NOW - timedelta(hours=2)).isoformat()}"' in html
     assert 'class="stale-warning" hidden' in html and "8 * 24 * 3600 * 1000" in html
+
+
+def test_future_run_is_not_a_recent_success(tmp_path):
+    store = RecordStore(tmp_path)
+    current = add_run(store, NOW)
+    add_item(store, "/current.pdf", current)
+    future = add_run(store, NOW + timedelta(days=10))
+    add_item(store, "/future.pdf", future)
+    status = monitoring_status(store, SOURCES, NOW)
+    assert not status.healthy and "future" in status.headline
+    assert status.new_items_last_7_days == 1
+    assert status.last_ok_run_at == NOW
+    assert status.last_run_at == future.started_at
