@@ -27,7 +27,10 @@ class LinkLabel(BaseModel):
 def load_links(links_dir: Path) -> dict[str, LinkLabel]:
     paths = sorted(links_dir.glob("*.json")) if links_dir.is_dir() else []
     labels = [LinkLabel.model_validate_json(p.read_text(encoding="utf-8")) for p in paths]
-    return {label.item_id: label for label in labels}
+    by_item = {label.item_id: label for label in labels}
+    if len(by_item) != len(labels):
+        raise ValueError("duplicate retrieval labels for the same item")
+    return by_item
 
 
 def save_link(links_dir: Path, label: LinkLabel) -> Path:
