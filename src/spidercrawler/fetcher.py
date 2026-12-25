@@ -183,7 +183,8 @@ class Fetcher:
         if resp.status_code in (404, 410):
             return _Robots(None, True, f"no robots.txt ({resp.status_code})")
         content_type = resp.headers.get("content-type", "")
-        if resp.status_code == 200 and content_type.startswith("text/plain"):
+        media_type = content_type.partition(";")[0].strip().lower()
+        if resp.status_code == 200 and media_type == "text/plain":
             parser = RobotFileParser()
             parser.parse(resp.text.splitlines())
             return _Robots(parser, False, "robots.txt rules")

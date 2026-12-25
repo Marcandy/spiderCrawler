@@ -246,3 +246,19 @@ def test_last_modified_alone_allows_not_modified_after_redirect():
     assert fetcher.get(
         PAGE, PageValidators(last_modified="Mon, 02 Nov 2026 00:00:00 GMT")
     ).not_modified
+
+
+@pytest.mark.parametrize(
+    ("mime", "allowed"), [("text/plainish", False), ("Text/Plain ; charset=utf-8", True)]
+)
+def test_robots_media_type(mime, allowed):
+    robots = text("User-agent: *\nDisallow: /private/\n", **{"content-type": mime})
+    fetcher, seen, _ = make_fetcher({"https://www.pacourts.us/robots.txt": robots, PAGE: html()})
+    if allowed:
+        assert fetcher.get(PAGE).status == 200
+        with pytest.raises(RobotsDisallowedError):
+            fetcher.get("https://www.pacourts.us/private/item")
+    else:
+        with pytest.raises(RobotsDisallowedError):
+            fetcher.get(PAGE)
+        assert len(seen) == 1
