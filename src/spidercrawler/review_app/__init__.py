@@ -166,14 +166,23 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
         decision = form.get("decision", "")
         edited_text = form.get("edited_json", "")
         _, source_text, row, _ = context(ext)
+
+        def correction(message: str) -> HTMLResponse:
+            return render_detail(
+                ext,
+                message,
+                edited_text,
+                400,
+                submitted_by=form.get("reviewer", ""),
+                note=form.get("note", ""),
+            )
+
         edited = None
         if decision == "edit":
             try:
                 edited = json.loads(edited_text)
             except json.JSONDecodeError as exc:
-                return render_detail(
-                    ext, f"edited output is not valid JSON: {exc}", edited_text, 400
-                )
+                return correction(f"edited output is not valid JSON: {exc}")
         try:
             review = decide(
                 ext,
@@ -186,7 +195,7 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
                 rule_prefix=row.rule_prefix,
             )
         except DecisionRefusedError as exc:
-            return render_detail(ext, str(exc), edited_text, 400)
+            return correction(str(exc))
         try:
             records.write(review)
         except RecordConflictError:
