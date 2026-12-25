@@ -189,3 +189,32 @@ def test_inject_from_plan_makes_each_listed_item_once(tmp_path):
     assert CliRunner().invoke(app, ["eval-inject", "--eval-dir", str(root)]).exit_code == 2
     both = CliRunner().invoke(app, ["eval-collect", "item-x", "--plan", str(plan_path)])
     assert both.exit_code == 2 and "not both" in both.output
+
+
+def test_incomplete_injection_retry(tmp_path):
+    from test_eval_label import make_item
+
+    from spidercrawler.eval_sample import dumps
+
+    plan = build_plan(pool(), SOURCES, seed=7)
+    path, root = tmp_path / "plan.json", tmp_path / "items"
+    path.write_text(dumps(plan))
+    for split, sp in plan.splits.items():
+        for slot in sp.injections:
+            make_item(root, slot.base_item_id, split)
+    args = ["eval-inject", "--plan", str(path), "--eval-dir", str(root)]
+    assert CliRunner().invoke(app, args).exit_code == 0
+    slot = plan.splits["dev"].injections[0]
+    folder = root / "dev" / f"{slot.base_item_id}-inj{slot.variant}"
+    for file in (
+        folder / "input.txt",
+        folder / "gold.json",
+        root / "dev" / slot.base_item_id / "input.txt",
+    ):
+        backup = file.rename(tmp_path / "saved")
+        before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        result = CliRunner().invoke(app, args)
+        assert result.exit_code == 2 and "incomplete" in result.output
+        assert before == {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        backup.rename(file)
+    assert CliRunner().invoke(app, args).exit_code == 0
