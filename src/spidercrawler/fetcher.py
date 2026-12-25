@@ -73,6 +73,24 @@ def _is_redirect(resp: _Raw) -> bool:
     return resp.status_code in REDIRECT_STATUSES and "location" in resp.headers
 
 
+def _redirect_target(resp: _Raw) -> str:
+    location = resp.headers["location"].strip()
+    try:
+        target = urljoin(resp.url, location)
+        parts = urlsplit(target)
+        _ = parts.port  # Validate before sending a request to a new origin.
+    except ValueError as exc:
+        raise FetchError("invalid redirect destination") from exc
+    if (
+        not location
+        or parts.scheme not in ("http", "https")
+        or not parts.hostname
+        or any(c.isspace() for c in parts.hostname)
+    ):
+        raise FetchError("invalid redirect destination")
+    return target
+
+
 def _origin(url: str) -> str:
     parts = urlsplit(url)
     return f"{parts.scheme}://{parts.netloc}".lower()
@@ -143,6 +161,8 @@ class Fetcher:
                         raise FetchError(f"{url}: response larger than {MAX_BYTES} bytes")
             finally:
                 resp.close()
+        except httpx.InvalidURL as exc:
+            raise FetchError("invalid response URL") from exc
         except httpx.HTTPError as exc:
             raise FetchError(f"{url}: {exc}") from exc
         finally:
@@ -163,7 +183,7 @@ class Fetcher:
             resp = self._send(robots_url)
             hops = 0
             while _is_redirect(resp) and hops < MAX_REDIRECTS:
-                resp = self._send(urljoin(resp.url, resp.headers["location"]))
+                resp = self._send(_redirect_target(resp))
                 hops += 1
         except RequestCapError:
             raise
@@ -210,7 +230,7 @@ class Fetcher:
             resp = self._send(url, headers)
             if not _is_redirect(resp):
                 break
-            url = urljoin(url, resp.headers.get("location", ""))
+            url = _redirect_target(resp)
         else:
             raise FetchError(f"too many redirects: {url}")
 
