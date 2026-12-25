@@ -439,6 +439,13 @@ def test_recall_and_mrr_on_hand_computed_examples():
     assert "recall@3 | 2/3 = 67%" in report and "MRR@3 | 0.50 over 3" in report
 
 
+def test_report_with_only_absent_proposals():
+    score = eval_links.score_links([link("synthetic-absent", None)], lambda _: [], 5)
+    report = eval_links.render_score(score)
+    assert "no recorded proposal to score" in report
+    assert "no link is labeled" not in report and "MRR@" not in report
+
+
 def test_retrieval_report_says_pending_without_labels(store, tmp_path):
     empty = eval_links.score_links([], lambda item_id: [], 5)
     assert "Pending" in eval_links.render_score(empty) and empty.mrr == 0.0
