@@ -43,7 +43,14 @@ def _links(item: Item) -> str:
     for url in item.doc_urls:
         if not url.startswith(("https://", "http://")):
             continue
-        name = urlsplit(url).path.rsplit("/", 1)[-1] or "document"
+        try:
+            parts = urlsplit(url)
+            _ = parts.port  # urllib validates the port only when accessed.
+        except ValueError:
+            continue
+        if not parts.hostname or any(c.isspace() for c in parts.hostname):
+            continue
+        name = parts.path.rsplit("/", 1)[-1] or "document"
         links.append(f"[{_plain(name)}]({quote(url, safe=_URL_SAFE)})")
     return ", ".join(links) or "no source link"
 
