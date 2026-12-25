@@ -16,6 +16,7 @@ from pathlib import Path
 
 from spidercrawler.canonical import canonicalize
 from spidercrawler.eval_data import EvalItem
+from spidercrawler.eval_label import write_atomic
 from spidercrawler.extractor import (
     LLMClient,
     ResponseCache,
@@ -413,7 +414,7 @@ def record_test_run(reports_dir: Path) -> int:
     runs = json.loads(path.read_text()) if path.exists() else []
     runs.append(datetime.now(UTC).isoformat())
     reports_dir.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(runs, indent=2) + "\n")
+    write_atomic(path, json.dumps(runs, indent=2) + "\n")
     return len(runs)
 
 

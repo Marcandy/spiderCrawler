@@ -196,3 +196,20 @@ def test_equal_wrong_answers_still_count_as_stable(tmp_path):
     results[1].relevance = None
     metric = compute_metrics(results)["injection.output_unaffected"]
     assert (metric.k, metric.n) == (0, 1)
+
+
+def test_run_log_failed_replace_preserves_history(tmp_path, monkeypatch):
+    assert record_test_run(tmp_path) == 1
+    path = tmp_path / "test-runs.json"
+    before = path.read_bytes()
+
+    def fail(source, target):
+        raise OSError("synthetic failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("os.replace", fail)
+        with pytest.raises(OSError, match="synthetic failure"):
+            record_test_run(tmp_path)
+    assert path.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [path]
+    assert record_test_run(tmp_path) == 2
