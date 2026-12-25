@@ -227,7 +227,16 @@ def eval_inject(
         if len(matches) != 1:
             typer.echo(f"error: {base} not exported (found {len(matches)})", err=True)
             raise typer.Exit(2)
-        if plan and (item_dir(eval_dir, target, f"{base}-inj{number}") / "gold.json").exists():
+        destination = item_dir(eval_dir, target, f"{base}-inj{number}")
+        for folder in (matches[0], destination):
+            if folder.exists() and not all(
+                (folder / name).is_file() for name in ("input.txt", "gold.json")
+            ):
+                typer.echo(
+                    f"error: incomplete export in {folder}. Restore the missing files.", err=True
+                )
+                raise typer.Exit(2)
+        if plan and destination.exists():
             continue  # made by an earlier call
         try:
             require_unfrozen(eval_dir, target, "add items to it")
