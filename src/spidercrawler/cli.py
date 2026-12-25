@@ -3,7 +3,7 @@
 import os
 import pydoc
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
@@ -11,6 +11,9 @@ from spidercrawler.config import DEFAULT_SOURCES_PATH, load_config
 from spidercrawler.fetcher import Fetcher
 from spidercrawler.pipeline import run_pipeline
 from spidercrawler.records import RecordStore
+
+if TYPE_CHECKING:
+    from spidercrawler.eval_links import LinkLabel
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
@@ -565,6 +568,16 @@ def search(
         typer.echo("  " + chunk.text[:400].replace("\n", "\n  "))
 
 
+def _read_links(links_dir: Path) -> dict[str, "LinkLabel"]:
+    from spidercrawler.eval_links import load_links
+
+    try:
+        return load_links(links_dir)
+    except (OSError, ValueError) as exc:
+        typer.echo("error: check retrieval labels for unreadable files or duplicate IDs", err=True)
+        raise typer.Exit(2) from exc
+
+
 @app.command("eval-link")
 def eval_link(
     item_id: Annotated[
@@ -589,7 +602,7 @@ def eval_link(
             if k_.current_table != "approved":
                 typer.echo(f"{k_.item.id}  {k_.item.row_date_literal or '-':<20} {k_.item.title}")
         return
-    done = tools.load_links(links_dir)
+    done = _read_links(links_dir)
     todo = [k_.item for k_ in known if k_.current_table == "approved" and k_.item.id not in done]
     item = items.get(item_id) if item_id else (todo[0] if todo else None)
     if item is None:
@@ -623,16 +636,19 @@ def eval_retrieval(
 
     records, sources = RecordStore(data_dir), load_config(config_path).sources
     items = {i.id: i for i in records.iter(Item)}
+    labels = list(_read_links(links_dir).values())
+    for label in labels:
+        if label.item_id not in items or (
+            label.proposal_item_id is not None and label.proposal_item_id not in items
+        ):
+            typer.echo("error: missing linked records. Check --data-dir and --links-dir.", err=True)
+            raise typer.Exit(2)
     index = open_index(records, sources)
 
     def rank(item_id: str) -> list[str]:
-        if item_id not in items:
-            return []
         return [link.item_id for link in related_items(items[item_id], index, items, sources, k)]
 
-    report = tools.render_score(
-        tools.score_links(list(tools.load_links(links_dir).values()), rank, k)
-    )
+    report = tools.render_score(tools.score_links(labels, rank, k))
     reports_dir.mkdir(parents=True, exist_ok=True)
     (reports_dir / "retrieval.md").write_text(report, encoding="utf-8")
     typer.echo(report)
