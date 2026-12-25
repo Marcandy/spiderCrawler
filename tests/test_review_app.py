@@ -264,3 +264,19 @@ def test_corrections_preserve_reviewer_and_note(tmp_path):
         assert 'name="note" size="50" value="&lt;draft&gt;"' in response.text
         assert draft in response.text
         assert not list(store.iter(Review))
+
+
+def test_superseded_history_is_not_publishable(tmp_path):
+    from datetime import timedelta
+
+    store, ext, client = setup(tmp_path)
+    assert post(client, ext, decision="approve").status_code == 303
+    newer = ext.model_copy(
+        update={"id": "synthetic-new", "created_at": ext.created_at + timedelta(seconds=1)}
+    )
+    store.write(newer)
+    old = client.get(f"/extraction/{ext.id}").text
+    assert "Publishable: <strong>no" in old
+    assert 'href="/extraction/synthetic-new"' in old
+    assert "superseded" not in client.get("/extraction/synthetic-new").text
+    assert [r.extraction_id for r in store.iter(Review)] == [ext.id]

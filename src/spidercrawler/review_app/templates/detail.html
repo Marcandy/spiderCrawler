@@ -2,6 +2,7 @@
 {% block title %}{{ item.title }}{% endblock %}
 {% block body %}
 <h1>{{ item.title }}</h1>
+{% if superseded_by %}<p class="error">A newer extraction has superseded this one. Only decisions on the <a href="/extraction/{{ superseded_by }}">current extraction</a> affect the digest.</p>{% endif %}
 <p><span class="status {{ status }}">{{ status }}</span>{% if status != ext.queue_status %} (raised from {{ ext.queue_status }} by the AI second opinion){% endif %}
    verifier <strong>{{ ext.verifier_status }}</strong> · model <code>{{ ext.model_id }}</code> ({{ ext.effort }})
    · prompt <code>{{ ext.prompt_version }}</code> · page table <code>{{ row.table }}</code>, date column {{ row.date_literal or "none" }}</p>
