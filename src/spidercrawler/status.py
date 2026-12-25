@@ -101,7 +101,7 @@ def monitoring_status(
         )
 
     last = runs[-1]
-    ok_runs = [r for r in runs if r.status == "ok"]
+    ok_runs = [r for r in runs if r.status == "ok" and r.started_at <= now]
     last_ok = ok_runs[-1] if ok_runs else None
     run_started = {r.id: r.started_at for r in runs}
 
@@ -110,14 +110,18 @@ def monitoring_status(
     recent = [
         i
         for i in tracked
-        if (started := run_started.get(i.first_seen_run)) is not None and now - started <= RECENT
+        if (started := run_started.get(i.first_seen_run)) is not None
+        and timedelta(0) <= now - started <= RECENT
     ]
     awaiting_extraction = len(queue.awaiting_extraction)
     awaiting_review = len(queue.awaiting_review)
     approved, rejected = queue.approved, queue.rejected
 
     stale = last_ok is None or now - last_ok.started_at > STALE_AFTER
-    if last_ok is None:
+    future = last.started_at > now
+    if future:
+        headline = "The latest check is dated in the future. Check the monitor clock."
+    elif last_ok is None:
         headline = "No check has succeeded yet."
     elif stale:
         headline = f"Monitoring is stale: the last successful check was {_day(last_ok.started_at)}."
@@ -139,7 +143,7 @@ def monitoring_status(
 
     return MonitoringStatus(
         headline=headline,
-        healthy=not stale and last.status == "ok",
+        healthy=not future and not stale and last.status == "ok",
         last_run_at=last.started_at,
         last_run_status=last.status,
         last_ok_run_at=last_ok.started_at if last_ok else None,
