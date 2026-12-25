@@ -164,3 +164,25 @@ def test_export_refuses_split_overlap(tmp_path, first, other):
     with pytest.raises(ValueError, match="other split"):
         export_item(store, item, other, root, "prefix", "approved")
     assert not (root / other).exists()
+
+
+@pytest.mark.parametrize("damage", ["orphan", "missing", "corrupt", "wrong item"])
+def test_damaged_export_retry(tmp_path, damage):
+    store, item = setup(tmp_path)
+    root = tmp_path / "eval"
+    folder = export_item(store, item, "dev", root, "prefix", "approved")
+    gold = folder / "gold.json"
+    if damage == "orphan":
+        gold.rename(tmp_path / "backup")
+        (folder / "input.txt").write_text("preserve me")
+    elif damage == "missing":
+        (folder / "input.txt").rename(tmp_path / "backup")
+    elif damage == "corrupt":
+        gold.write_bytes(b"private-invalid")
+    else:
+        gold.write_text(gold.read_text().replace(item.id, "synthetic-other"))
+    before = {p: p.read_bytes() for p in folder.iterdir()}
+    with pytest.raises(ValueError, match="refusing") as exc:
+        export_item(store, item, "dev", root, "prefix", "approved")
+    assert "private-invalid" not in str(exc.value)
+    assert {p: p.read_bytes() for p in folder.iterdir()} == before

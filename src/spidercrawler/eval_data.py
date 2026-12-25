@@ -89,15 +89,30 @@ def export_item(
     text = "\n\n".join(docs[u].text for u in item.doc_urls)
     folder = item_dir(root, split, item.id)
     gold_path = folder / "gold.json"
-    if gold_path.exists():
-        existing = (folder / "input.txt").read_text(encoding="utf-8")
+    input_path = folder / "input.txt"
+    if gold_path.exists() or input_path.exists():
+        try:
+            saved = GoldItem.model_validate_json(gold_path.read_bytes())
+            existing = input_path.read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            raise ValueError(
+                f"{item.id}: incomplete or invalid export; refusing to overwrite"
+            ) from None
+        if (saved.id, saved.item_id, saved.split, saved.source_id, saved.synthetic) != (
+            item.id,
+            item.id,
+            split,
+            item.source_id,
+            False,
+        ):
+            raise ValueError(f"{item.id}: export identity mismatch; refusing to overwrite")
         if existing != text:
             raise ValueError(
                 f"{item.id}: already exported with different text; refusing to change it"
             )
         return folder
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "input.txt").write_text(text, encoding="utf-8")
+    input_path.write_text(text, encoding="utf-8")
     gold = GoldItem(
         id=item.id,
         split=split,
