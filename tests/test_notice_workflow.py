@@ -42,3 +42,25 @@ gh() {
     writes = (tmp_path / "writes").read_text().splitlines()
     assert len(writes) == len(actions)
     assert all(line.startswith(action) for line, action in zip(writes, actions, strict=True))
+
+
+def test_only_managed_notices_are_selected():
+    import json
+    import shutil
+
+    from spidercrawler.notice import MARKER
+
+    if not shutil.which("jq"):
+        pytest.skip("jq is available on the Linux CI runner")
+    path = Path(__file__).parents[1] / ".github/workflows/weekly.yml"
+    script = yaml.safe_load(path.read_text())["jobs"]["notify"]["steps"][-1]["run"]
+    query = script.split("--jq '", 1)[1].split("'", 1)[0]
+    issues = [
+        {"number": 12, "body": MARKER + "\nPending"},
+        {"number": 1, "body": None},
+        {"number": 2, "body": "quoted " + MARKER},
+        {"number": 3, "body": MARKER + "\r\nOlder"},
+        {"number": 4, "body": MARKER + " extra"},
+    ]
+    result = subprocess.check_output(["jq", "-r", query], input=json.dumps(issues), text=True)
+    assert result.splitlines() == ["3", "12"]
