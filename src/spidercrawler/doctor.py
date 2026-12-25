@@ -47,13 +47,28 @@ class Check:
 def _config_check(config_path: Path) -> tuple[Check, Config | None]:
     try:
         config = load_config(config_path)
-    except (OSError, ValidationError, yaml.YAMLError, AttributeError, TypeError) as exc:
+    except (
+        OSError,
+        UnicodeDecodeError,
+        ValidationError,
+        yaml.YAMLError,
+        AttributeError,
+        TypeError,
+    ) as exc:
         # The exception type only: a validation message can quote the value it rejects.
         return Check(
             "sources.yaml",
             "missing",
             f"{config_path} does not load ({type(exc).__name__})",
             "restore it from the repository, or pass --config",
+            blocks_run=True,
+        ), None
+    if not config.sources:
+        return Check(
+            "sources.yaml",
+            "missing",
+            "no sources configured",
+            "configure at least one source",
             blocks_run=True,
         ), None
     return Check("sources.yaml", "ok", f"{len(config.sources)} sources"), config
