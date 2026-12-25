@@ -166,7 +166,9 @@ jobs:
           uv run spidercrawler review-notice --data-dir data-branch/data > notice.md
           title=$(uv run spidercrawler review-notice --data-dir data-branch/data --title)
           numbers=$(gh issue list --label review-needed --state open \
-            --json number --jq 'sort_by(.number) | .[].number')
+            --json number,body --jq '
+              map(select(((.body // "") | split("\n")[0] // "" | rtrimstr("\r")) == "<!-- spidercrawler:review-notice -->"))
+              | sort_by(.number) | .[].number')
           open=()
           if [ -n "$numbers" ]; then
             mapfile -t open <<< "$numbers"
