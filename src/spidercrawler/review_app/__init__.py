@@ -96,6 +96,7 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
     ):
         item, _, row, docs = context(ext)
         reviews = reviews_for(ext.id)
+        latest = latest_extractions()[ext.item_id]
         attempts = sorted(
             (a for a in records.iter(Attempt) if a.extraction_id == ext.id),
             key=lambda a: a.number,
@@ -122,7 +123,8 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
             reviews=reviews,
             error=error,
             output_json=edited or json.dumps(ext.output, indent=2) if ext.output or edited else "",
-            publishable=is_publishable(reviews),
+            superseded_by=latest.id if latest.id != ext.id else None,
+            publishable=latest.id == ext.id and is_publishable(reviews),
             reviewer=submitted_by or reviewer,
             note=note,
             can_approve=ext.queue_status != "blocked" and ext.output is not None,
