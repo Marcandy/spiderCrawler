@@ -521,3 +521,34 @@ def test_full_paragraph_after_short_one_stays_bounded():
     assert all(h == "Rule 1." and len(c) <= MAX_CHARS for h, c in chunks)
     assert chunks[-1][1].endswith("a" * OVERLAP)
     assert sum(c.count("a") for _, c in chunks) == MAX_CHARS + OVERLAP
+
+
+def test_explicit_proposal_cannot_be_an_adoption(store, tmp_path):
+    links = tmp_path / "links"
+    args = [
+        "eval-link",
+        "item-synthetic-p632",
+        "--data-dir",
+        str(store.root),
+        "--links-dir",
+        str(links),
+    ]
+    result = CliRunner().invoke(app, args, input="\n")
+    assert result.exit_code == 2 and "approved" in result.output
+    assert not links.exists()
+
+    from spidercrawler.records import ItemEvent
+
+    store.write(
+        ItemEvent(
+            id="synthetic-move",
+            item_id="item-synthetic-p632",
+            run_id="run-2",
+            event="table_moved",
+            from_table="proposed",
+            to_table="approved",
+        )
+    )
+    result = CliRunner().invoke(app, args, input="\n")
+    assert result.exit_code == 1 and "not saved" in result.output
+    assert not links.exists()
