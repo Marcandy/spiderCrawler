@@ -213,3 +213,28 @@ def test_run_log_failed_replace_preserves_history(tmp_path, monkeypatch):
     assert path.read_bytes() == before
     assert list(tmp_path.iterdir()) == [path]
     assert record_test_run(tmp_path) == 2
+
+
+def test_concurrent_test_counts(tmp_path, monkeypatch):
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    from spidercrawler import evaluate
+
+    pytest.importorskip("fcntl")
+    start = threading.Barrier(4)
+    write = evaluate.write_atomic
+
+    def slow_write(path, text):
+        time.sleep(0.03)
+        write(path, text)
+
+    def increment(_):
+        start.wait(timeout=5)
+        return record_test_run(tmp_path)
+
+    monkeypatch.setattr(evaluate, "write_atomic", slow_write)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assert sorted(pool.map(increment, range(4))) == [1, 2, 3, 4]
+    assert record_test_run(tmp_path) == 5

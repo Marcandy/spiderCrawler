@@ -8,6 +8,7 @@ Only labeled items are scored. Counts are reported with 95% Wilson intervals.
 import hashlib
 import json
 import math
+import os
 import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -410,10 +411,25 @@ def render_report(
 
 def record_test_run(reports_dir: Path) -> int:
     """Count how many times the test split has been scored. Shown in every test report."""
+    reports_dir.mkdir(parents=True, exist_ok=True)
     path = reports_dir / "test-runs.json"
+    if os.name != "posix":
+        return _increment_count(path)
+
+    import fcntl
+
+    # Lock the stable directory inode. Atomic replacement changes the file inode.
+    fd = os.open(reports_dir, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        return _increment_count(path)
+    finally:
+        os.close(fd)
+
+
+def _increment_count(path: Path) -> int:
     runs = json.loads(path.read_text()) if path.exists() else []
     runs.append(datetime.now(UTC).isoformat())
-    reports_dir.mkdir(parents=True, exist_ok=True)
     write_atomic(path, json.dumps(runs, indent=2) + "\n")
     return len(runs)
 
