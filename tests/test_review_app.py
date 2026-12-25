@@ -251,3 +251,16 @@ def test_non_ascii_token_refused_but_unicode_notes_work(tmp_path):
     assert post(client, ext, decision="reject", note="café").status_code == 303
     (review,) = store.iter(Review)
     assert review.note == "café"
+
+
+def test_corrections_preserve_reviewer_and_note(tmp_path):
+    store, ext, client = setup(tmp_path)
+    for draft in ("{bad", "{}"):
+        response = post(
+            client, ext, decision="edit", edited_json=draft, reviewer="Synthetic", note="<draft>"
+        )
+        assert response.status_code == 400
+        assert 'name="reviewer" value="Synthetic"' in response.text
+        assert 'name="note" size="50" value="&lt;draft&gt;"' in response.text
+        assert draft in response.text
+        assert not list(store.iter(Review))
