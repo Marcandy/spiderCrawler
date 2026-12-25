@@ -326,6 +326,7 @@ def labeling_status(root: Path) -> dict[str, dict[str, int]]:
     out = status(root)
     state = freeze_state(root)
     held = set(state.manifest.items) - set(state.changed) if state.manifest else set()
+    held.difference_update(state.duplicates)
     for split, counts in out.items():
         items = load_items(root, split)  # type: ignore[arg-type]
         counts["second_labeled"] = sum(

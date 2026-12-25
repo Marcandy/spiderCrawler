@@ -496,6 +496,7 @@ def test_duplicate_id_invalidates_freeze_and_blocks_scoring(tmp_path):
     copy = shutil.copytree(original, original.with_name("copy"))
     state = tools.freeze_state(root)
     assert not state.intact and "duplicate" in " ".join(state.problems())
+    assert tools.labeling_status(root)["test"]["frozen"] == 1
     args = ["--eval-dir", str(root)]
     for cmd in (
         ["eval-freeze", "--check"],
