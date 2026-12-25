@@ -82,6 +82,24 @@ def test_api_key_missing_is_a_warning_not_a_block(tmp_path, monkeypatch):
     assert not blocked(list(result.values()))
 
 
+@pytest.mark.parametrize("sources", [b" []", b" \xff"])
+def test_bad_source_list_blocks_run(tmp_path, monkeypatch, sources):
+    path = tmp_path / "sources.yaml"
+    path.write_bytes(SOURCES.read_bytes().split(b"\nsources:")[0] + b"\nsources:" + sources)
+    check = checks(tmp_path, monkeypatch, config_path=path)["sources.yaml"]
+    assert check.status == "missing" and check.blocks_run
+
+
+def test_single_source_allowed(tmp_path, monkeypatch):
+    import yaml
+
+    config = yaml.safe_load(SOURCES.read_text())
+    config["sources"] = config["sources"][:1]
+    path = tmp_path / "sources.yaml"
+    path.write_text(yaml.safe_dump(config))
+    assert checks(tmp_path, monkeypatch, config_path=path)["sources.yaml"].status == "ok"
+
+
 def test_sources_yaml_that_does_not_load(tmp_path, monkeypatch):
     missing = checks(tmp_path, monkeypatch, config_path=tmp_path / "nope.yaml")
     assert missing["sources.yaml"].status == "missing" and missing["sources.yaml"].blocks_run
