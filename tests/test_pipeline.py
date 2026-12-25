@@ -389,6 +389,17 @@ def test_cap_before_focus_is_not_a_successful_check(tmp_path, site):
     assert run(site, store, seed=True).status == "ok"
 
 
+@pytest.mark.parametrize("cap", [2, 30])
+def test_missing_targeted_context_fails(tmp_path, site, cap):
+    store = RecordStore(tmp_path)
+    run(site, store, seed=True)
+    del site.pages[EVID]
+    result = run(site, store, seed=True, seed_only=frozenset({"evidence"}), cap=cap)
+    assert result.sources_checked == 1
+    assert result.status == "failed"
+    assert any("evidence" in error for error in result.errors)
+
+
 def test_cap_after_focus_can_defer_context(tmp_path, site):
     result = run(site, RecordStore(tmp_path), seed=True, cap=2)
     assert result.sources_checked == 1 and result.status == "ok"
