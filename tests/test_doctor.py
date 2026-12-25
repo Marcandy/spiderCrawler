@@ -195,3 +195,13 @@ def test_unusable_prompt_blocks_without_echoing_content(tmp_path, monkeypatch, b
     path.write_bytes(body)
     check = checks(tmp_path, monkeypatch, prompt_path=path)["prompt file"]
     assert check.blocks_run and "invalid-utf8" not in check.line()
+
+
+@pytest.mark.parametrize("live", [False, True])
+@pytest.mark.parametrize("content", [b'{"private":', b'{"private":1}', b"\xffprivate"])
+def test_damaged_history_blocks_even_with_seed(tmp_path, monkeypatch, live, content):
+    add_run(tmp_path / "data", seed=True)
+    (tmp_path / "data/runs/broken.json").write_bytes(content)
+    check = checks(tmp_path, monkeypatch, live=live)["records"]
+    assert check.status == "missing" and check.blocks_run
+    assert "private" not in check.line() + check.annotation()
