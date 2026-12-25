@@ -157,3 +157,15 @@ def test_cli_prints_body_or_title_and_nothing_when_the_queue_is_empty(tmp_path):
     assert body.exit_code == 0 and body.output == build_notice(store, SOURCES).body
     title = CliRunner().invoke(app, [*base, "--title"]).output
     assert title == "Review needed: 1 rule item awaits review\n"
+
+
+def test_invalid_links_do_not_hide_valid_links(tmp_path):
+    from spidercrawler.notice import _links
+
+    store, run = store_with_run(tmp_path)
+    item = add_item(store, "/good.pdf", run)
+    urls = ["https://[bad/a.pdf", "https://x:99999/b.pdf", "http:///c.pdf", *item.doc_urls]
+    assert (
+        _links(item.model_copy(update={"doc_urls": urls}))
+        == "[good.pdf](https://www.pacourts.us/good.pdf)"
+    )
