@@ -508,3 +508,19 @@ def test_duplicate_id_invalidates_freeze_and_blocks_scoring(tmp_path):
     assert (root / tools.MANIFEST).read_bytes() == manifest and len(tools.read_log(root)) == 1
     copy.rename(root.parent / "quarantined-copy")
     assert tools.freeze_state(root).intact
+
+
+def test_swapped_second_file_refused(tmp_path):
+    root = tmp_path / "items"
+    first = make_item(root, "synthetic-a", "test", labels(), labels())
+    second = make_item(root, "synthetic-b", "test", labels())
+    (first / tools.SECOND_GOLD).rename(second / tools.SECOND_GOLD)
+    before = (second / tools.SECOND_GOLD).read_bytes()
+    for command in (
+        ["eval-agreement"],
+        ["eval-status"],
+        ["eval-label", "synthetic-b", "--second", "--relabel"],
+    ):
+        result = CliRunner().invoke(app, [*command, "--eval-dir", str(root)])
+        assert result.exit_code == 2 and "identity" in result.output
+    assert (second / tools.SECOND_GOLD).read_bytes() == before

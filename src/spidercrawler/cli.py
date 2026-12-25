@@ -254,9 +254,12 @@ def eval_inject(
 def eval_status(eval_dir: EvalDirOpt = Path("eval/items")) -> None:
     """Counts per split: total, labeled, second-labeled, frozen, synthetic, expungement yes."""
     from spidercrawler.eval_data import dumps
-    from spidercrawler.eval_label import freeze_state, labeling_status
+    from spidercrawler.eval_label import SecondLabelError, freeze_state, labeling_status
 
-    typer.echo(dumps(labeling_status(eval_dir)))
+    try:
+        typer.echo(dumps(labeling_status(eval_dir)))
+    except SecondLabelError as exc:
+        raise typer.BadParameter(str(exc)) from exc
     state = freeze_state(eval_dir)
     if state.manifest is None:
         typer.echo("test split: not frozen")
@@ -337,7 +340,10 @@ def eval_label(
     if item is None:
         typer.echo("nothing left to label")
         return
-    existing = tools.second_gold(item) if second else item.gold
+    try:
+        existing = tools.second_gold(item) if second else item.gold
+    except tools.SecondLabelError as exc:
+        raise fail(str(exc)) from exc
     if existing is not None and existing.labels is not None and not relabel:
         raise fail(f"{item.gold.id} is already labeled; --relabel replaces the labels")
     # Second labels live in their own file and never change the frozen gold.json.
@@ -405,11 +411,14 @@ def eval_agreement(
     eval_dir: EvalDirOpt = Path("eval/items"),
 ) -> None:
     """Per-field agreement between gold.json and a second labeler's gold.second.json."""
-    from spidercrawler.eval_label import agreement, render_agreement, update_docs
+    from spidercrawler.eval_label import SecondLabelError, agreement, render_agreement, update_docs
 
     if split not in ("dev", "test"):
         raise typer.BadParameter("split must be dev or test")
-    table = render_agreement(agreement(eval_dir, split))  # type: ignore[arg-type]
+    try:
+        table = render_agreement(agreement(eval_dir, split))  # type: ignore[arg-type]
+    except SecondLabelError as exc:
+        raise typer.BadParameter(str(exc)) from exc
     typer.echo(table)
     if docs:
         update_docs(docs, table)
@@ -439,7 +448,13 @@ def eval_cmd(
 ) -> None:
     """Score the extractor on a split. Offline from the response cache unless --live."""
     from spidercrawler.eval_data import INJECTIONS, REGEX_VISIBLE_INJECTIONS, load_items
-    from spidercrawler.eval_label import agreement, freeze_state, read_log, render_agreement
+    from spidercrawler.eval_label import (
+        SecondLabelError,
+        agreement,
+        freeze_state,
+        read_log,
+        render_agreement,
+    )
     from spidercrawler.evaluate import (
         MissingCacheError,
         compute_metrics,
@@ -475,6 +490,10 @@ def eval_cmd(
             f"Test split frozen {state.manifest.frozen_at.date().isoformat()}; "
             f"unfreeze edits and refreezes on record: {edits}"
         )
+    try:
+        pairs = agreement(eval_dir, split)  # type: ignore[arg-type]
+    except SecondLabelError as exc:
+        raise typer.BadParameter(str(exc)) from exc
     client = None
     if live:
         if not os.environ.get("ANTHROPIC_API_KEY"):
@@ -502,7 +521,6 @@ def eval_cmd(
         typer.echo(f"error: no cached response for: {exc}. Run `make eval-live` first.", err=True)
         raise typer.Exit(2) from exc
     test_runs = record_test_run(reports_dir) if split == "test" and results else 0
-    pairs = agreement(eval_dir, split)  # type: ignore[arg-type]
     report = render_report(
         split,
         results,
