@@ -419,3 +419,17 @@ def test_targeted_seed_keeps_unrelated_focus_work(tmp_path, site):
     llm = FakeLLM()
     result = run(site, store, seed=True, seed_only=frozenset({"evidence"}), llm=llm)
     assert result.extractions_made == llm.calls == 1
+
+
+@pytest.mark.parametrize("bad", ["https://[broken/", "https://example.org:bad/"])
+def test_bad_committee_link_isolated(tmp_path, site, bad):
+    store = RecordStore(tmp_path)
+    site.pages[CRIM] = site.pages[CRIM].replace(
+        'href="/Storage/media/pdfs/20260917/185751-', f'href="{bad}'
+    )
+    site.etags[CRIM] = '"bad"'
+    result = run(site, store, seed=True)
+    assert result.status == "failed" and result.sources_broken == ["crim"]
+    assert CRIM in site.requests and EVID in site.requests
+    assert "crim" not in result.page_validators
+    assert {item.source_id for item in store.iter(Item)} == {"evidence"}
