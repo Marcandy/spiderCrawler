@@ -153,3 +153,14 @@ def test_export_uses_latest_version_for_this_item(tmp_path, doc_id, days, expect
     )
     folder = export_item(store, item, "dev", tmp_path / "eval", "Pa.R.Crim.P.", "approved")
     assert (folder / "input.txt").read_text() == expected
+
+
+@pytest.mark.parametrize(("first", "other"), [("dev", "test"), ("test", "dev")])
+def test_export_refuses_split_overlap(tmp_path, first, other):
+    store, item = setup(tmp_path)
+    root = tmp_path / "items"
+    folder = export_item(store, item, first, root, "prefix", "approved")
+    assert export_item(store, item, first, root, "prefix", "approved") == folder
+    with pytest.raises(ValueError, match="other split"):
+        export_item(store, item, other, root, "prefix", "approved")
+    assert not (root / other).exists()

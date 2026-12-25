@@ -79,6 +79,9 @@ def export_item(
     records: RecordStore, item: Item, split: Split, root: Path, rule_prefix: str, table: str
 ) -> Path:
     """Write input.txt and an unlabeled gold.json. Never overwrites an existing gold file."""
+    other: Split = "test" if split == "dev" else "dev"
+    if (item_dir(root, other, item.id) / "gold.json").exists():
+        raise ValueError(f"{item.id}: already exported to the other split ({other})")
     docs = records.latest_documents(item.id).get(item.id, {})
     missing = [u for u in item.doc_urls if u not in docs]
     if missing:
