@@ -421,7 +421,10 @@ def eval_agreement(
         raise typer.BadParameter(str(exc)) from exc
     typer.echo(table)
     if docs:
-        update_docs(docs, table)
+        try:
+            update_docs(docs, table)
+        except (OSError, ValueError) as exc:
+            raise typer.BadParameter(str(exc), param_hint="--docs") from exc
         typer.echo(f"updated {docs}")
 
 

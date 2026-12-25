@@ -524,3 +524,17 @@ def test_swapped_second_file_refused(tmp_path):
         result = CliRunner().invoke(app, [*command, "--eval-dir", str(root)])
         assert result.exit_code == 2 and "identity" in result.output
     assert (second / tools.SECOND_GOLD).read_bytes() == before
+
+
+@pytest.mark.parametrize("layout", ["SSE", "SEE", "SESE", "ES"])
+def test_ambiguous_agreement_markers(tmp_path, layout):
+    docs = tmp_path / "evaluation.md"
+    docs.write_text(
+        "\nKeep this note.\n".join(tools.DOCS_START if c == "S" else tools.DOCS_END for c in layout)
+    )
+    before = docs.read_bytes()
+    result = CliRunner().invoke(
+        app, ["eval-agreement", "--eval-dir", str(tmp_path / "items"), "--docs", str(docs)]
+    )
+    assert result.exit_code == 2 and "agreement" in result.output
+    assert docs.read_bytes() == before

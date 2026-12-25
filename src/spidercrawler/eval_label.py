@@ -427,6 +427,8 @@ def update_docs(docs: Path, table: str) -> None:
     text = docs.read_text(encoding="utf-8")
     head, start, rest = text.partition(DOCS_START)
     _, end, tail = rest.partition(DOCS_END)
-    if not (start and end):
-        raise ValueError(f"{docs} has no {DOCS_START} ... {DOCS_END} block")
+    if not (start and end) or text.count(DOCS_START) != 1 or text.count(DOCS_END) != 1:
+        raise ValueError(
+            f"{docs} has no unique agreement block. Expected one start and end marker in order."
+        )
     write_atomic(docs, f"{head}{start}\n{table}\n{end}{tail}")
