@@ -17,6 +17,7 @@ from pydantic import ValidationError
 
 from spidercrawler.canonical import canonicalize
 from spidercrawler.corpus import Chunk
+from spidercrawler.eval_label import write_atomic
 from spidercrawler.normalize import content_hash
 from spidercrawler.records import Extraction, utcnow
 from spidercrawler.router import route
@@ -124,9 +125,7 @@ class ResponseCache:
 
     def put(self, key: str, result: CallResult) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
-        self._path(key).write_text(
-            json.dumps(result.__dict__, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-        )
+        write_atomic(self._path(key), json.dumps(result.__dict__, indent=2, sort_keys=True) + "\n")
 
 
 def call_model(

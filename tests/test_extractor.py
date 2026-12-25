@@ -169,3 +169,22 @@ def test_response_cache_round_trip(tmp_path):
     cache.put(key, CallResult({"a": 1}, None, 5, 6))
     assert cache.get(key) == CallResult({"a": 1}, None, 5, 6)
     assert key != ResponseCache.key("extract_v1:abc", "m", "high", "hash")
+
+
+def test_cache_failed_replace_keeps_saved_response(tmp_path, monkeypatch):
+    cache = ResponseCache(tmp_path)
+    old = CallResult({"synthetic": 1}, None, 1, 1)
+    new = CallResult({"synthetic": 2}, None, 1, 1)
+    cache.put("synthetic", old)
+
+    def fail(source, target):
+        raise OSError("synthetic failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("os.replace", fail)
+        with pytest.raises(OSError, match="synthetic failure"):
+            cache.put("synthetic", new)
+    assert cache.get("synthetic") == old
+    assert list(tmp_path.iterdir()) == [tmp_path / "synthetic.json"]
+    cache.put("synthetic", new)
+    assert cache.get("synthetic") == new
