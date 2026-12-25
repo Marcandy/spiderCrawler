@@ -17,6 +17,8 @@ class Health:
 def check_health(result: ParseResult, known_items: int) -> Health:
     """Check table structure, unexpected empty pages and complete loss of PDF links."""
     reasons = [f"missing table: {t}" for t in sorted(EXPECTED_TABLES - result.tables_found)]
+    if result.malformed_link:
+        reasons.append("malformed committee link")
     if result.rows and not any(row.item_key for row in result.rows):
         reasons.append(f"no PDF links found in {len(result.rows)} parsed rows")
     if not result.rows and known_items > 0:

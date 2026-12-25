@@ -39,6 +39,27 @@ class Row:
 class ParseResult:
     rows: list[Row] = field(default_factory=list)
     tables_found: set[TableName] = field(default_factory=set)
+    malformed_link: bool = False
+
+
+class _MalformedLink(ValueError):
+    """A bad main link must not turn an attachment into the item key."""
+
+
+def _pdf_url(base_url: str, href: str) -> str | None:
+    try:
+        url = urljoin(base_url, href)
+        if not url.startswith(("https://", "http://")):
+            return None
+        parts = urlsplit(url)
+        if not parts.path.lower().endswith(".pdf"):
+            return None
+        _ = parts.port
+    except ValueError as exc:
+        raise _MalformedLink from exc
+    if not parts.hostname or any(c.isspace() for c in parts.hostname):
+        raise _MalformedLink
+    return url
 
 
 def _text(node: LexborNode | None) -> str:
@@ -51,14 +72,7 @@ def _parse_row(tr: LexborNode, table: TableName, base_url: str) -> Row | None:
         return None
     first = cells[0]
     links = [a for a in first.css("a") if a.attributes.get("href")]
-    pdfs = [
-        url
-        for a in links
-        if (url := urljoin(base_url, a.attributes["href"] or "")).startswith(
-            ("https://", "http://")
-        )
-        and urlsplit(url).path.lower().endswith(".pdf")
-    ]
+    pdfs = [url for a in links if (url := _pdf_url(base_url, a.attributes["href"] or ""))]
     main = links[0] if links else None
     title = _text(main) if main is not None else _text(first)
     if not title:
@@ -79,6 +93,11 @@ def parse_committee_page(html: str, base_url: str) -> ParseResult:
             continue
         result.tables_found.add(table)
         for tr in table_node.css("tbody tr"):
-            if (row := _parse_row(tr, table, base_url)) is not None:
+            try:
+                row = _parse_row(tr, table, base_url)
+            except _MalformedLink:
+                result.malformed_link = True
+                continue
+            if row is not None:
                 result.rows.append(row)
     return result
