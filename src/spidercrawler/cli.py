@@ -146,8 +146,11 @@ def eval_collect(
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(2) from exc
     if plan:
-        item_ids = load_plan(plan).item_ids(split)  # type: ignore[arg-type]
-    assert item_ids
+        selection = load_plan(plan).splits.get(split)  # type: ignore[arg-type]
+        item_ids = [candidate.item_id for candidate in selection.items] if selection else []
+    if not item_ids:
+        typer.echo(f"error: no items selected for {split}", err=True)
+        raise typer.Exit(2)
     config = load_config(config_path)
     records = RecordStore(data_dir)
     known = {k.item.id: k for k in load_known(records).values()}
@@ -183,6 +186,8 @@ def eval_collect(
     )
     for error in errors:
         typer.echo(f"  - {error}", err=True)
+    if exported != len(item_ids):
+        raise typer.Exit(1)
 
 
 @app.command("eval-inject")
