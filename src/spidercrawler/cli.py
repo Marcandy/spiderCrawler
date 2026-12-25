@@ -626,6 +626,9 @@ def eval_link(
     if item is None:
         typer.echo("no such item" if item_id else "nothing left to link")
         raise typer.Exit(2 if item_id else 0)
+    if not any(k.item.id == item.id and k.current_table == "approved" for k in known):
+        typer.echo("error: choose an item in the approved table", err=True)
+        raise typer.Exit(2)
     label = tools.label_link(
         item,
         items,
