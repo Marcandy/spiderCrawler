@@ -123,11 +123,22 @@ def find_item(root: Path, item_id: str) -> EvalItem:
     return matches[0]
 
 
+class SecondLabelError(ValueError):
+    """A second label must refer to the same exported item."""
+
+
 def second_gold(item: EvalItem) -> GoldItem | None:
     path = item.path / SECOND_GOLD
     if not path.exists():
         return None
-    return GoldItem.model_validate_json(path.read_text(encoding="utf-8"))
+    try:
+        other = GoldItem.model_validate_json(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SecondLabelError(f"cannot read {path}") from exc
+    fields = {"id", "split", "item_id", "source_id", "synthetic", "injection"}
+    if other.model_dump(include=fields) != item.gold.model_dump(include=fields):
+        raise SecondLabelError(f"second label identity mismatch in {path}")
+    return other
 
 
 def next_unlabeled(root: Path, split: Split | None, second: bool) -> EvalItem | None:
