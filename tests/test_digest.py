@@ -144,3 +144,30 @@ def test_reviewer_corrections_to_rule_ids_and_date_are_what_publishes(tmp_path):
     (entry,) = json.loads((out / "digest.json").read_text())["entries"]
     assert entry["effective_date"] is None  # model said 2027-04-01; the reviewer removed it
     assert "effective 2027-04-01" not in (out / "index.html").read_text()
+
+
+def page_with_date(tmp_path, literal):
+    """The digest page after a reviewer saves an output whose effective date is `literal`."""
+    store, ext = setup(tmp_path)
+    source = SOURCE.replace("effective April 1, 2027", f"effective {literal}")
+    ext = ext.model_copy(update={"id": "ext-date", "input_hash": content_hash(source)})
+    ext = ext.model_copy(update={"created_at": ext.created_at + timedelta(days=1)})
+    store.write(ext)
+    edited = make(effective_date_text=literal).model_dump(mode="json")
+    edited["claims"][-1]["evidence_quote"] = f"This amendment is effective {literal}."
+    store.write(decide(ext, "edit", "maintainer", now=T0, source_text=source, edited=edited))
+    build(store, tmp_path / "site", T0)
+    return (tmp_path / "site" / "index.html").read_text()
+
+
+def test_relative_effective_date_is_shown_as_written(tmp_path):
+    html = page_with_date(tmp_path, "30 days after <b>publication</b>")
+    assert (
+        "effective date as written in the source: “30 days after &lt;b&gt;publication&lt;/b&gt;”"
+        in html
+    )
+
+
+def test_calendar_effective_date_is_still_shown_as_a_date(tmp_path):
+    html = page_with_date(tmp_path, "May 3, 2027")
+    assert "effective 2027-05-03" in html and "as written in the source" not in html
