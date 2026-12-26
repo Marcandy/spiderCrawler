@@ -29,10 +29,13 @@ Model <code>{{ brief.model_id }}</code> ({{ brief.effort }}), {{ brief.steps }} 
 {% if ext.error %}<p class="error">Extraction error: {{ ext.error }}. Write the output by hand below if needed.</p>{% endif %}
 
 <h2>Decide</h2>
+{% if saved_edit %}<p>A saved edit is the current decision, not the model's output.</p>
+<details><summary>Saved edit</summary><pre>{{ saved_edit }}</pre></details>
+<details><summary>Model output before the edit</summary><pre>{{ model_output }}</pre></details>{% endif %}
 <form method="post" action="/extraction/{{ ext.id }}/decide">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <p>Reviewer <input name="reviewer" value="{{ reviewer }}"> Note <input name="note" size="50" value="{{ note }}"></p>
-  <p><button name="decision" value="approve" {% if not can_approve %}disabled title="Blocked or failed: edit so it passes the verifier"{% endif %}>Approve</button>
+  <p><button name="decision" value="approve" {% if saved_edit %}disabled title="Your saved edit is the current decision"{% elif not can_approve %}disabled title="Blocked or failed: edit so it passes the verifier"{% endif %}>Approve</button>
      <button name="decision" value="reject">Reject</button>
      <button name="decision" value="edit">Save edit (re-verified)</button></p>
   <textarea name="edited_json" rows="18">{{ output_json }}</textarea>
