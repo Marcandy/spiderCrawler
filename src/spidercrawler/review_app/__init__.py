@@ -66,6 +66,10 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
             key=lambda r: r.decided_at,
         )
 
+    def saved_edit(reviews: list[Review]) -> dict | None:
+        """The reviewer's own text, while it is the newest decision and so what publishes."""
+        return reviews[-1].edited_output if reviews and reviews[-1].decision == "edit" else None
+
     def joined_text(docs: list[Document]) -> str:
         return "\n\n".join(d.text for d in docs)
 
@@ -96,6 +100,8 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
     ):
         item, _, row, docs = context(ext)
         reviews = reviews_for(ext.id)
+        saved = saved_edit(reviews)
+        current = saved or ext.output
         latest = latest_extractions()[ext.item_id]
         attempts = sorted(
             (a for a in records.iter(Attempt) if a.extraction_id == ext.id),
@@ -122,7 +128,9 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
             source_matches=content_hash(joined_text(docs)) == ext.input_hash,
             reviews=reviews,
             error=error,
-            output_json=edited or json.dumps(ext.output, indent=2) if ext.output or edited else "",
+            output_json=edited or (json.dumps(current, indent=2) if current else ""),
+            saved_edit=json.dumps(saved, indent=2) if saved else "",
+            model_output=json.dumps(ext.output, indent=2) if ext.output else "",
             superseded_by=latest.id if latest.id != ext.id else None,
             publishable=latest.id == ext.id and is_publishable(reviews),
             reviewer=submitted_by or reviewer,
@@ -179,6 +187,16 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
                 note=form.get("note", ""),
             )
 
+        # Approving means the model's original output. Checked here as well as on the button,
+        # because the page may have been opened before the edit was saved. A blocked output
+        # falls through: `decide` never approves one, and its message is the accurate one.
+        blocked = ext.queue_status == "blocked"
+        if decision == "approve" and not blocked and saved_edit(reviews_for(ext.id)):
+            return correction(
+                "a saved edit is the current decision; approving would publish the model's "
+                "original output instead. Nothing was changed. To keep the edit, do nothing. "
+                "To return to the original, save it as an edit, or reject and then approve."
+            )
         edited = None
         if decision == "edit":
             try:

@@ -280,3 +280,51 @@ def test_superseded_history_is_not_publishable(tmp_path):
     assert 'href="/extraction/synthetic-new"' in old
     assert "superseded" not in client.get("/extraction/synthetic-new").text
     assert [r.extraction_id for r in store.iter(Review)] == [ext.id]
+
+
+def test_approve_after_a_saved_edit_keeps_the_correction(tmp_path, monkeypatch):
+    import json
+
+    from spidercrawler.digest import collect
+
+    store, ext, client = setup(tmp_path)
+    times = iter(datetime(2026, 11, 2, 9, minute, tzinfo=UTC) for minute in range(9))
+    monkeypatch.setattr("spidercrawler.router.utcnow", lambda: next(times))
+
+    def published():
+        return [e.output["summary"] for e in collect(store)]
+
+    original = ext.output["summary"]
+    corrected = "Rule 632 now covers persons reporting for jury service (synthetic correction)."
+    edit = json.dumps(make(summary=corrected).model_dump(mode="json"))
+    assert post(client, ext, decision="edit", edited_json=edit).status_code == 303
+
+    # The page shows the correction in the edit box and does not offer Approve.
+    page = client.get(f"/extraction/{ext.id}").text
+    assert corrected in page.split("<textarea")[1] and original in page
+    assert 'value="approve" disabled' in page
+
+    # A tab opened before the edit can still submit Approve; the server refuses it.
+    stale = post(client, ext, decision="approve", edited_json=json.dumps(ext.output))
+    assert stale.status_code == 400 and "saved edit is the current decision" in stale.text
+    assert published() == [corrected] and len(list(store.iter(Review))) == 1
+
+    # The reviewer can still edit again, or go back to the original on purpose.
+    again = json.dumps(make(summary=corrected + " Again.").model_dump(mode="json"))
+    assert post(client, ext, decision="edit", edited_json=again).status_code == 303
+    assert published() == [corrected + " Again."]
+    assert post(client, ext, decision="reject").status_code == 303
+    assert published() == []
+    assert post(client, ext, decision="approve").status_code == 303
+    assert published() == [original]
+
+
+def test_approve_after_editing_a_blocked_item_is_still_refused(tmp_path):
+    import json
+
+    store, ext, client = setup(tmp_path, output=blocked_output())
+    edit = json.dumps(make().model_dump(mode="json"))
+    assert post(client, ext, decision="edit", edited_json=edit).status_code == 303
+    response = post(client, ext, decision="approve")
+    assert response.status_code == 400 and "cannot approve a blocked" in response.text
+    assert [r.decision for r in store.iter(Review)] == ["edit"]
