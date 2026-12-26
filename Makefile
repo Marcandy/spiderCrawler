@@ -49,9 +49,12 @@ data-checkout:
 	@if [ -d data-branch ]; then git -C data-branch pull --ff-only; \
 	else git fetch origin data && git worktree add data-branch data; fi
 
+# The weekly run may have pushed meanwhile. Reviews are always new, distinct files, so rebase
+# onto it. A second try after a failed push has nothing left to commit; that is not an error.
 data-push:
 	git -C data-branch add data/reviews
-	git -C data-branch commit -m "Review decisions"
+	git -C data-branch diff --cached --quiet || git -C data-branch commit -m "Review decisions"
+	git -C data-branch pull --rebase origin data
 	git -C data-branch push origin data
 
 publish:
