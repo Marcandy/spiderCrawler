@@ -444,3 +444,40 @@ def test_bad_committee_link_isolated(tmp_path, site, bad):
     assert CRIM in site.requests and EVID in site.requests
     assert "crim" not in result.page_validators
     assert {item.source_id for item in store.iter(Item)} == {"evidence"}
+
+
+def test_pdf_shared_by_two_items_does_not_stop_the_run(tmp_path, site):
+    store = RecordStore(tmp_path)
+    run(site, store, seed=True)
+    other_pdf = NEW_PDF.replace("999", "998")
+    site.pdfs[other_pdf] = RULE632
+    for name, url in (("a", NEW_PDF), ("b", NEW_PDF), ("c", other_pdf)):
+        store.write(
+            Item(
+                id=f"item-{name}",
+                item_key=f"/{name}.pdf",
+                source_id="crim",
+                table="proposed",
+                title=f"Synthetic {name}",
+                row_date_literal=None,
+                doc_urls=[url],
+                first_seen_run=f"run-{name}",
+                seeded=False,
+            )
+        )
+    result = run(site, store, llm=FakeLLM())
+    assert result.status == "ok"
+    assert [e for e in result.errors if "item-b" in e] == [
+        f"item-b: PDF already recorded for another item: {NEW_PDF}"
+    ]
+    # The items around it still get their own document and extraction; nothing is shared.
+    assert {(d.item_id, d.url) for d in store.iter(Document)} == {
+        ("item-a", NEW_PDF),
+        ("item-c", other_pdf),
+    }
+    assert {e.item_id for e in store.iter(Extraction)} == {"item-a", "item-c"}
+    # The next run reports the waiting item again and does not repeat finished work.
+    llm = FakeLLM()
+    again = run(site, store, llm=llm)
+    assert again.status == "ok" and llm.calls == 0
+    assert any("item-b" in e for e in again.errors)

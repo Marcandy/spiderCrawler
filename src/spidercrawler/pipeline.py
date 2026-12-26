@@ -35,6 +35,7 @@ from spidercrawler.records import (
     Document,
     Extraction,
     Item,
+    RecordConflictError,
     RecordStore,
     Run,
     utcnow,
@@ -272,19 +273,24 @@ def fetch_documents(
                 errors.append(f"{item.id}: {exc}")
                 continue
             digest = content_hash(pdf.text)
-            records.write(
-                Document(
-                    id=Document.make_id(url, digest),
-                    item_id=item.id,
-                    url=url,
-                    fetched_at=utcnow(),
-                    content_hash=digest,
-                    text=pdf.text,
-                    text_len=len(pdf.text),
-                    markup_lost=pdf.markup_lost,
-                    no_text=pdf.no_text,
-                )
+            document = Document(
+                id=Document.make_id(url, digest),
+                item_id=item.id,
+                url=url,
+                fetched_at=utcnow(),
+                content_hash=digest,
+                text=pdf.text,
+                text_len=len(pdf.text),
+                markup_lost=pdf.markup_lost,
+                no_text=pdf.no_text,
             )
+            try:
+                records.write(document)
+            except RecordConflictError:
+                # Document ids do not include the item, so another item's copy of this PDF
+                # holds the id. This item waits; the rest of the run must not.
+                errors.append(f"{item.id}: PDF already recorded for another item: {url}")
+                continue
             have.add((item.id, url))
             fetched += 1
     return fetched
