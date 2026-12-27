@@ -181,8 +181,7 @@ def label_interactively(
     page(item.input_text)
     say("At any prompt: ? shows the guide again, ! shows the source text again.")
 
-    values: dict[str, object] = {}
-    for name in LABEL_FIELDS:
+    def ask_field(name: str) -> object:
         say("\n" + guide[name])
         while True:
             raw = ask(f"{name} ({HINTS[name]})")
@@ -201,16 +200,32 @@ def label_interactively(
                 say(f"  not in the guide's canonical form: {', '.join(odd)}")
                 if ask("  keep as typed? (yes / no)").strip().lower() not in _TRUE:
                     continue
-            values[name] = value
-            break
-    labels = Labels.model_validate(values)
-    notes = ask("notes (free text; Enter for none)").strip()
-    say("\nYou typed:")
-    for name in LABEL_FIELDS:
-        say(f"  {name}: {json.dumps(labels.model_dump(mode='json')[name])}")
-    while (answer := ask("save? (yes / no)").strip().lower()) not in _TRUE | _FALSE:
-        say("  type yes or no")
-    return (labels, notes) if answer in _TRUE else None
+            return value
+
+    def ask_notes() -> str:
+        return ask("notes (free text; Enter for none)").strip()
+
+    values = {name: ask_field(name) for name in LABEL_FIELDS}
+    notes = ask_notes()
+    while True:
+        labels = Labels.model_validate(values)
+        say("\nYou typed:")
+        for name in LABEL_FIELDS:
+            say(f"  {name}: {json.dumps(labels.model_dump(mode='json')[name])}")
+        say(f"  notes: {json.dumps(notes)}")
+        choices = (*LABEL_FIELDS, "notes")
+        prompt = "save? (yes / no / a field name to type it again)"
+        while (answer := ask(prompt).strip().lower()) not in (*_TRUE, *_FALSE, *choices):
+            say(f"  type yes, no, or one of: {', '.join(choices)}")
+        if answer in _TRUE:
+            return labels, notes
+        if answer in _FALSE:
+            return None
+        # The person types the value again from nothing; the old one is not offered.
+        if answer == "notes":
+            notes = ask_notes()
+        else:
+            values[answer] = ask_field(answer)
 
 
 # -- freezing the test split ------------------------------------------------------
