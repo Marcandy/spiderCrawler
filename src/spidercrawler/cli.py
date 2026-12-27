@@ -9,7 +9,7 @@ import typer
 
 from spidercrawler.config import DEFAULT_SOURCES_PATH, load_config
 from spidercrawler.fetcher import Fetcher
-from spidercrawler.pipeline import run_pipeline
+from spidercrawler.pipeline import every_call_failed, run_pipeline
 from spidercrawler.records import RecordStore
 
 if TYPE_CHECKING:
@@ -71,6 +71,13 @@ def run(
     )
     for error in result.errors:
         typer.echo(f"  - {error}", err=True)
+    if every_call_failed(result):
+        typer.echo(
+            "error: every model call failed, so nothing was summarized. Check ANTHROPIC_API_KEY "
+            "and the API status. The items are kept and the next run tries them again.",
+            err=True,
+        )
+        raise typer.Exit(1)
     if result.status != "ok":
         raise typer.Exit(1)
 

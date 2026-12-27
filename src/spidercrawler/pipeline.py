@@ -50,6 +50,8 @@ from spidercrawler.schema import SCHEMA_VERSION, ChangeSummary
 from spidercrawler.trace import Trace
 from spidercrawler.verifier import RowContext, is_suspicious, verify
 
+CALL_FAILED = "extraction call failed"  # in `Run.errors`, once per failed model call
+
 # Context committees' items are only worth reading if they touch criminal rules.
 _CRIMINAL_REF = re.compile(r"Crim\.?\s*P|Criminal", re.IGNORECASE)
 
@@ -194,6 +196,15 @@ def run_pipeline(
     run = finish(_status(config, broken, checked, seed_only if seed else None))
     trace.write(records, run_id)
     return run
+
+
+def every_call_failed(run: Run) -> bool:
+    """Model calls were made and none came back: a bad key, no credit, or an API outage.
+
+    The run itself is still `ok`: every page was checked. But nothing was summarized, and
+    without a signal the same thing can happen every week unnoticed.
+    """
+    return not run.extractions_made and any(f": {CALL_FAILED}: " in e for e in run.errors)
 
 
 def _second_opinion(config, records, llm, extraction, budget, trace) -> None:
@@ -367,7 +378,7 @@ def _extract(
                     ids=ids,
                 )
             except anthropic.APIError as exc:  # record and keep going; our own bugs still raise
-                errors.append(f"{item.id}: extraction call failed: {exc}")
+                errors.append(f"{item.id}: {CALL_FAILED}: {exc}")
                 continue
             result = combined_result(attempts)
         attempt_recs = attempt_records(attempts, ext_id, item.id)
