@@ -143,7 +143,8 @@ def test_a_normal_run_reads_the_source_and_stores_a_verified_brief(store):
     assert list(store.iter(Brief)) == [result]
     first, second = llm.requests
     assert {t["name"] for t in first["tools"]} == set(ASSISTANT_TOOLS)
-    assert first["output_format"] is ReviewBrief and "tool_choice" not in first
+    assert first["output_config"]["format"]["schema"]["title"] == "ReviewBrief"
+    assert "tool_choice" not in first
     assert "<extraction_under_review>" in first["messages"][0]["content"]
     _, assistant_turn, results = second["messages"]
     assert assistant_turn["role"] == "assistant"  # content replayed unchanged
