@@ -14,11 +14,17 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from spidercrawler.canonical import canonicalize
 from spidercrawler.config import Source
+from spidercrawler.detector import load_known
 from spidercrawler.records import Extraction, Item, RecordStore, Review
 from spidercrawler.router import is_publishable
 from spidercrawler.schema import ChangeSummary
 from spidercrawler.status import monitoring_status
 
+TABLE_LABELS = {
+    "proposed": "Proposed Rules for Public Comment",
+    "approved": "Approved Rules",
+    "prior_proposed": "Prior Proposed Rules",
+}
 _templates = Environment(
     loader=FileSystemLoader(Path(__file__).parent / "digest_templates"),
     autoescape=select_autoescape(["html"]),
@@ -32,6 +38,17 @@ class Entry:
     review: Review
     output: dict  # the reviewer's edit if there was one, else the model's output
     canonical: dict  # derived from `output`, so an edited rule id or date is what publishes
+    moved_to: str | None = None  # the committee's table now, if it changed since first seen
+
+    @property
+    def move_note(self) -> str:
+        """The committee page's own listing, so an approved "proposed" does not go stale."""
+        if self.moved_to is None:
+            return ""
+        return (
+            f"The committee page now lists this under “{TABLE_LABELS[self.moved_to]}”. "
+            f"It was first seen under “{TABLE_LABELS[self.item.table]}”."
+        )
 
     @property
     def safe_doc_urls(self) -> list[str]:
@@ -70,6 +87,8 @@ def collect(records: RecordStore, rule_prefixes: dict[str, str] | None = None) -
     for review in records.iter(Review):
         reviews.setdefault(review.extraction_id, []).append(review)
 
+    tables = {k.item.id: k.current_table for k in load_known(records).values()}
+
     entries = []
     for item_id, ext in newest.items():  # an approval of an older extraction never publishes
         decisions = reviews.get(ext.id, [])
@@ -83,7 +102,9 @@ def collect(records: RecordStore, rule_prefixes: dict[str, str] | None = None) -
         canonical = canonicalize(ChangeSummary.model_validate(output), prefix).model_dump(
             mode="json"
         )
-        entries.append(Entry(items[item_id], ext, latest, output, canonical))
+        item = items[item_id]
+        moved_to = tables[item_id] if tables[item_id] != item.table else None
+        entries.append(Entry(item, ext, latest, output, canonical, moved_to))
     return sorted(entries, key=lambda e: e.review.decided_at, reverse=True)
 
 
