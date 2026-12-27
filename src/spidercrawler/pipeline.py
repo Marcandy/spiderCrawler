@@ -16,7 +16,7 @@ import anthropic
 from spidercrawler.budget import Budget
 from spidercrawler.canonical import canonicalize
 from spidercrawler.config import Config, Source
-from spidercrawler.detector import KnownItem, detect, load_known
+from spidercrawler.detector import KnownItem, detect, load_known, row_date
 from spidercrawler.extractor import (
     CallResult,
     LLMClient,
@@ -165,8 +165,11 @@ def run_pipeline(
             for item in detection.new_items:
                 records.write(item)
                 known[item.item_key] = KnownItem(item, item.table)
+            by_id = {k.item.id: key for key, k in known.items()}
             for event in detection.events:
                 records.write(event)
+                key = by_id[event.item_id]  # extraction in this same run must see the move
+                known[key] = KnownItem(known[key].item, event.to_table)
             errors.extend(
                 f"{source.id}: row without PDF skipped: {r.title}" for r in detection.skipped_rows
             )
@@ -320,12 +323,14 @@ def _extract(
         ordered = [docs[u] for u in item.doc_urls]
         source_text = "\n\n".join(d.text for d in ordered)
         prefix = source.rule_prefix if source else "Pa.R.Crim.P."
-        row = RowContext(
-            current_table.get(item.id, item.table), item.title, item.row_date_literal, prefix
-        )
+        table = current_table.get(item.id, item.table)
+        row = RowContext(table, item.title, row_date(item, table), prefix)
         doc_flags = sorted(
             {f for d in ordered for f in ("markup_lost", "no_text") if getattr(d, f)}
         )
+        if item.row_date_literal and row.date_literal is None:
+            # Rule 8 has no page date to compare with, so a person must check it.
+            doc_flags.append("page_date_unknown_after_move")
         ext_id = Extraction.make_id(
             item.id, model, effort, prompt_version, SCHEMA_VERSION, content_hash(source_text)
         )

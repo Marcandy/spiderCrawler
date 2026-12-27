@@ -12,6 +12,17 @@ class KnownItem:
     current_table: TableName
 
 
+def row_date(item: Item, current_table: TableName) -> str | None:
+    """The recorded date cell, or None once the item's table gave that cell another meaning.
+
+    It is an effective date under Approved Rules and a comment deadline elsewhere. Only the
+    first one seen is recorded, so after such a move it says nothing about the new table.
+    """
+    if (item.table == "approved") != (current_table == "approved"):
+        return None
+    return item.row_date_literal
+
+
 @dataclass
 class Detection:
     new_items: list[Item] = field(default_factory=list)

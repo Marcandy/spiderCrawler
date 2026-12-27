@@ -11,6 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from spidercrawler.detector import row_date
 from spidercrawler.records import Item, RecordStore
 
 Split = Literal["dev", "test"]
@@ -119,7 +120,7 @@ def export_item(
         source_id=item.source_id,
         item_id=item.id,
         rule_prefix=rule_prefix,
-        row=Row(table=table, title=item.title, date_literal=item.row_date_literal),
+        row=Row(table=table, title=item.title, date_literal=row_date(item, table)),
     )
     gold_path.write_text(gold.model_dump_json(indent=2) + "\n", encoding="utf-8")
     return folder

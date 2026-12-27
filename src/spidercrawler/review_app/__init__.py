@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from spidercrawler.config import Config
-from spidercrawler.detector import load_known
+from spidercrawler.detector import load_known, row_date
 from spidercrawler.normalize import content_hash
 from spidercrawler.records import (
     Attempt,
@@ -76,7 +76,8 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
         ordered = [docs[u] for u in item.doc_urls if u in docs]
         tables = {k.item.id: k.current_table for k in load_known(records).values()}
         prefix = next((s.rule_prefix for s in config.sources if s.id == item.source_id), "")
-        row = RowContext(tables.get(item.id, item.table), item.title, item.row_date_literal, prefix)
+        table = tables.get(item.id, item.table)
+        row = RowContext(table, item.title, row_date(item, table), prefix)
         return item, joined_text(ordered), row, ordered
 
     def find(extraction_id: str) -> Extraction:
