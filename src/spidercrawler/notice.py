@@ -3,7 +3,8 @@
 The human gate only works if a human knows there is something to review. The notice holds
 titles, counts, and source links: all of it already public on the court's website. It never
 holds a summary, a quote, or any other model output, because none of that has passed review.
-It is built from `Item` records only, so there is no extraction text to leak.
+It is built from `Item` records and the URLs of stored documents, so there is no extraction
+or document text to leak.
 """
 
 import re
@@ -11,7 +12,7 @@ from dataclasses import dataclass
 from urllib.parse import quote, urlsplit
 
 from spidercrawler.config import Source
-from spidercrawler.records import Item, RecordStore
+from spidercrawler.records import Document, Item, RecordStore
 from spidercrawler.status import _count, review_queue
 
 LABEL = "review-needed"
@@ -38,9 +39,9 @@ def _plain(text: str) -> str:
     return _MARKDOWN.sub(r"\\\1", text).replace("&", "&amp;").replace("@", "@​")
 
 
-def _links(item: Item) -> str:
+def _links(item: Item, only: list[str] | None = None) -> str:
     links = []
-    for url in item.doc_urls:
+    for url in item.doc_urls if only is None else only:
         if not url.startswith(("https://", "http://")):
             continue
         try:
@@ -59,6 +60,11 @@ def _lines(items: list[Item]) -> list[str]:
     return [f"- {_plain(i.title)} ({_links(i)})" for i in sorted(items, key=lambda i: i.id)]
 
 
+def _waiting_line(item: Item, missing: list[str]) -> str:
+    line = _lines([item])[0]
+    return f"{line} **Document missing:** {_links(item, missing)}" if missing else line
+
+
 def build_notice(records: RecordStore, sources: list[Source]) -> ReviewNotice | None:
     """The notice, or None when nothing awaits a person. The same records give the same text."""
     queue = review_queue(records, sources)
@@ -66,6 +72,8 @@ def build_notice(records: RecordStore, sources: list[Source]) -> ReviewNotice | 
     count = len(ready) + len(waiting)
     if count == 0:
         return None
+    stored = {(d.item_id, d.url) for d in records.iter(Document)} if waiting else set()
+    missing = {i.id: [u for u in i.doc_urls if (i.id, u) not in stored] for i in waiting}
     verb = "awaits" if count == 1 else "await"
     lines = [
         MARKER,
@@ -81,8 +89,17 @@ def build_notice(records: RecordStore, sources: list[Source]) -> ReviewNotice | 
             "",
             "These wait for the next weekly run (a document, the API key, or the run budget "
             "was missing).",
+        ]
+        if any(missing.values()):
+            lines += [
+                "",
+                "Where a document is missing, the run has not stored it. If it is still missing "
+                "after another weekly run, waiting will not help: open the link, and look for "
+                "the error in the job summary.",
+            ]
+        lines += [
             "",
-            *_lines(waiting),
+            *(_waiting_line(i, missing[i.id]) for i in sorted(waiting, key=lambda i: i.id)),
         ]
     lines += [
         "",
