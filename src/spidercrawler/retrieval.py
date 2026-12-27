@@ -2,8 +2,8 @@
 
 No embeddings and no second vendor: this finds shared words, not shared meaning. The index
 is a cache rebuilt from the records, in memory or beside `store.rebuild`; it is never
-committed. Rule-id filters are exact matches on chunk metadata, never text search, so
-"Pa.R.Crim.P. 632" cannot match 6320 or 63.
+committed. Rule-id filters compare whole rule numbers on chunk metadata, never text, so
+"Pa.R.Crim.P. 632" cannot match 6320 or 63. It does match a cited range that contains it.
 """
 
 import re
@@ -54,6 +54,7 @@ class Retriever(Protocol):
         kind: str | None = None,
         exclude_item: str | None = None,
         not_after_run: str | None = None,
+        exact: bool = False,
     ) -> list[Hit]: ...
 
 
@@ -64,11 +65,57 @@ class Embedder(Protocol):
     def embed(self, texts: list[str]) -> list[list[float]]: ...
 
 
+# Rule sets by letters alone, so a typed id matches whatever its case, spaces, and periods.
+_PREFIX_BY_LETTERS = {
+    re.sub(r"[^a-z]", "", prefix.lower()): prefix
+    for prefix in (
+        "Pa.R.Crim.P.",
+        "Pa.R.A.P.",
+        "Pa.R.Civ.P.",
+        "Pa.R.E.",
+        "Pa.R.J.C.P.",
+        "Pa.R.O.C.P.",
+        "Pa.R.J.A.",
+        "Pa.R.Civ.P.M.D.J.",
+    )
+}
+_TYPED_ID = re.compile(r"([A-Za-z.\s]*?)\s*(\d[\d.\s-]*)(?:\([\w().]*\))?")
+
+
 def canonical_rule_filter(value: str, default_prefix: str = "Pa.R.Crim.P.") -> str:
-    """'632', 'Rule 632', or 'Pa.R.Crim.P. 632' -> 'Pa.R.Crim.P. 632'."""
+    """'632', 'rule 632(A)', or 'pa.r.crim.p. 632' -> 'Pa.R.Crim.P. 632'."""
     value = value.strip()
-    found = rule_ids(value if re.search(r"[A-Za-z]", value) else f"Rule {value}", default_prefix)
+    if typed := _TYPED_ID.fullmatch(value):
+        letters = re.sub(r"[^a-z]", "", typed[1].lower())
+        prefix = default_prefix if letters in ("", "rule", "rules") else None
+        if prefix := prefix or _PREFIX_BY_LETTERS.get(letters):
+            value = f"{prefix} {typed[2]}"
+    found = rule_ids(value, default_prefix)
     return found[0] if found else value
+
+
+def _span(rule: str) -> tuple[str, tuple[int, ...], tuple[int, ...]] | None:
+    """(rule set, first, last). Ends of unequal depth are one number: "1910.16-4" is a rule."""
+    prefix, _, number = rule.rpartition(" ")
+    first, dash, last = number.partition("-")
+    try:
+        start = tuple(int(n) for n in first.split("."))
+        end = tuple(int(n) for n in last.split(".")) if dash else start
+    except ValueError:
+        return None
+    if dash and (len(start) != len(end) or start[:-1] != end[:-1] or start >= end):
+        return None
+    return prefix, start, end
+
+
+def overlaps(a: str, b: str) -> bool:
+    """Do two canonical ids share a rule? "520.5" and "520.1-520.19" do."""
+    if a == b:
+        return True
+    x, y = _span(a), _span(b)
+    if x is None or y is None or x[0] != y[0] or x[1][:-1] != y[1][:-1]:
+        return False
+    return x[1] <= y[2] and y[1] <= x[2]
 
 
 class FtsIndex:
@@ -109,6 +156,10 @@ class FtsIndex:
             )
         return cls(conn)
 
+    def _with_ranges(self, wanted: list[str]) -> list[str]:
+        cited = [r for (r,) in self.conn.execute("SELECT DISTINCT rule_id FROM chunk_rules")]
+        return [*wanted, *(c for c in cited if any(overlaps(c, w) for w in wanted if c != w))]
+
     def search(
         self,
         query: str,
@@ -118,8 +169,13 @@ class FtsIndex:
         kind: str | None = None,
         exclude_item: str | None = None,
         not_after_run: str | None = None,
+        exact: bool = False,
     ) -> list[Hit]:
-        """Best chunks first. Ties break on chunk id, so the order is deterministic."""
+        """Best chunks first. Ties break on chunk id, so the order is deterministic.
+
+        A rule id also finds chunks that cite it inside a range, unless `exact`."""
+        if rule_ids and not exact:
+            rule_ids = self._with_ranges(rule_ids)
         # Each word is quoted, so nothing in the query is read as FTS5 syntax.
         words = " OR ".join(f'"{w}"' for w in _WORD.findall(query))
         where, params = [], []
@@ -205,17 +261,25 @@ def related_items(
     scope = {"exclude_item": item.id, "not_after_run": item.first_seen_run}
     wanted = rule_ids(item.title, _prefix(item, sources))
     if wanted:
-        # Ranked by the title's words first, then any chunk the words missed.
-        ranked = index.search(item.title, 50, rule_ids=wanted, **scope)
-        for hit in [*ranked, *index.search("", 50, rule_ids=wanted, **scope)]:
-            shared = ", ".join(r for r in wanted if r in hit.chunk.rule_ids)
+        # Exact ids before ranges. In each, ranked by the title's words first, then any chunk
+        # the words missed.
+        hits = [
+            hit
+            for exact in (True, False)
+            for words in (item.title, "")
+            for hit in index.search(words, 50, rule_ids=wanted, exact=exact, **scope)
+        ]
+        for hit in hits:
+            cited = hit.chunk.rule_ids
+            shared = ", ".join(r for r in wanted if r in cited)
+            ranges = ", ".join(c for c in cited if any(overlaps(c, w) for w in wanted))
             if hit.chunk.item_id in items:
                 links.setdefault(
                     hit.chunk.item_id,
                     Link(
                         hit.chunk.item_id,
                         items[hit.chunk.item_id].title,
-                        f"same rule id: {shared}",
+                        f"same rule id: {shared}" if shared else f"overlapping rules: {ranges}",
                     ),
                 )
     for hit in index.search(item.title, 50, kind="title", **scope):

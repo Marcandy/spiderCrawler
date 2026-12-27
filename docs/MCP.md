@@ -17,7 +17,7 @@ approve, edit, reject, or publish.
 
 | Tool | Returns |
 |---|---|
-| `search_rules(query, rule_id?, k?)` | Chunks of recorded documents and titles (BM25), with item id and source link. `rule_id` is an exact filter |
+| `search_rules(query, rule_id?, k?)` | Chunks of recorded documents and titles (BM25), with item id and source link. `rule_id` filters by whole rule number and also finds ranges that contain it |
 | `get_item(item_id)` | Title, committee, table, dates, document ids and links, review status. No model output |
 | `read_document(document_id, offset?, limit?)` | A page of normalized text (at most 8,000 characters) |
 | `related_items(item_id)` | Earlier items on the same rules, then similar titles, each with its reason |
