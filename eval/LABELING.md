@@ -15,7 +15,7 @@ the pipeline produces; do not edit it) and `gold.json` (you fill in `labels`).
    then `spidercrawler eval-inject --plan eval/sample-plan.json`.
 3. `spidercrawler eval-label` for each item. It shows the source text and the definitions
    below, never a model's answer, and has no defaults: you type every value. `?` shows the
-   definition again and `!` the source text.
+   definition again and `!` the source text. Before saving, type a field's name to redo it.
 4. `spidercrawler eval-freeze` once every test item is labeled.
 5. The second labeler runs `spidercrawler eval-label --second --split test`; then
    `spidercrawler eval-agreement`.
