@@ -102,7 +102,8 @@ class Toolbox:
 
     def search_rules(self, query: str, rule_id: str | None = None, k: int = 5) -> dict:
         """Search every recorded court document and item title (lexical, BM25). `rule_id`
-        is an exact filter, e.g. "632" or "Pa.R.Crim.P. 632"; it never matches 6320."""
+        filters by rule number, e.g. "632" or "Pa.R.Crim.P. 632"; it never matches 6320, and
+        it finds ranges that contain the rule."""
         _capped("query", query, MAX_QUERY)
         if not 1 <= k <= MAX_HITS:
             raise ToolInputError(f"k must be between 1 and {MAX_HITS}")

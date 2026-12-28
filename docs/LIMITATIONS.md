@@ -38,7 +38,7 @@ Read this before relying on anything this tool produces.
 
 ## Retrieval
 
-- Retrieval is **lexical** (BM25 over words, plus exact rule-number filters). It finds shared
+- Retrieval is **lexical** (BM25 over words, plus rule-number filters). It finds shared
   words, not shared meaning: a proposal that names its rule differently, or not at all, is
   missed. There are no embeddings.
 - The corpus is small. Items recorded by the seed run have a title and no document, so most
