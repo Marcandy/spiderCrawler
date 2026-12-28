@@ -14,7 +14,6 @@ from spidercrawler.extractor import (
     call_model,
     load_prompt,
 )
-from spidercrawler.schema import ChangeSummary
 from spidercrawler.verifier import RowContext
 
 
@@ -49,8 +48,8 @@ def test_request_shape_has_no_sampling_params_or_forced_tools():
     client = fake_client(parsed=make())
     call(client)
     (kwargs,) = client.messages.calls
-    assert kwargs["output_format"] is ChangeSummary
-    assert kwargs["output_config"] == {"effort": "medium"}
+    assert kwargs["output_config"]["format"]["schema"]["title"] == "ChangeSummary"
+    assert kwargs["output_config"]["effort"] == "medium"
     assert kwargs["model"] == "claude-sonnet-5-5" and kwargs["max_tokens"] == 8000
     for forbidden in ("temperature", "top_p", "top_k", "tool_choice", "tools"):
         assert forbidden not in kwargs

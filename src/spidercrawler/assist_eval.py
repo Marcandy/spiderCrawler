@@ -21,7 +21,7 @@ from spidercrawler.canonical import parse_date, rule_ids
 from spidercrawler.config import Config
 from spidercrawler.eval_data import EvalItem
 from spidercrawler.evaluate import PRICES, Metric
-from spidercrawler.extractor import LLMClient
+from spidercrawler.extractor import LLMClient, read_structured, request_structured
 from spidercrawler.normalize import content_hash, quote_in_source
 from spidercrawler.records import Document, Extraction, Item, RecordStore, utcnow
 from spidercrawler.tools import Toolbox, neutralize
@@ -119,13 +119,14 @@ def single_call_baseline(
         f"<extraction_under_review>\n{json.dumps(neutralize(output), indent=2)}\n"
         "</extraction_under_review>\n\nNo tools are available; the whole source is above."
     )
-    response = client.messages.parse(
+    response = request_structured(
+        client,
+        ReviewBrief,
+        effort=effort,
         model=model,
         max_tokens=max_tokens,
         system=system,
         messages=[{"role": "user", "content": user}],
-        output_config={"effort": effort},
-        output_format=ReviewBrief,
     )
     usage = getattr(response, "usage", None)
     out = Outcome(
@@ -134,14 +135,12 @@ def single_call_baseline(
         input_tokens=getattr(usage, "input_tokens", 0) or 0,
         output_tokens=getattr(usage, "output_tokens", 0) or 0,
     )
-    parsed = getattr(response, "parsed_output", None)
+    parsed, _ = read_structured(response, ReviewBrief)
     if getattr(response, "stop_reason", None) != "end_turn" or parsed is None:
         out.cut_reason = f"model stopped: {getattr(response, 'stop_reason', None)}"
         return out
     out.status = "complete"
-    out.brief = ReviewBrief.model_validate(
-        parsed.model_dump() if hasattr(parsed, "model_dump") else parsed
-    )
+    out.brief = parsed
     return out
 
 

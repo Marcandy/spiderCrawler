@@ -13,7 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from pydantic import ValidationError
+import anthropic
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from spidercrawler.canonical import canonicalize
 from spidercrawler.corpus import Chunk
@@ -128,6 +129,39 @@ class ResponseCache:
         write_atomic(self._path(key), json.dumps(result.__dict__, indent=2, sort_keys=True) + "\n")
 
 
+def request_structured(
+    client: LLMClient, schema: type[BaseModel], *, effort: str, **request: Any
+) -> Any:
+    """Ask for a reply in `schema`, sending the request `parse(output_format=schema)` would.
+
+    Given `output_format`, the SDK validates every text block before returning, so a truncated
+    reply, a refusal in words, or a sentence before a tool call raises, and the stop reason and
+    token usage are lost. Sending the schema ourselves returns the response either way.
+    """
+    wire = anthropic.transform_schema(TypeAdapter(schema).json_schema())
+    return client.messages.parse(
+        output_config={"effort": effort, "format": {"type": "json_schema", "schema": wire}},
+        **request,
+    )
+
+
+def read_structured[M: BaseModel](response: Any, schema: type[M]) -> tuple[M | None, str | None]:
+    """(output, None), or (None, why there is none). Check the stop reason before this."""
+    parsed = getattr(response, "parsed_output", None)
+    blocks = getattr(response, "content", None) or []
+    texts = [b.text for b in blocks if getattr(b, "type", None) == "text"]
+    try:
+        if parsed is not None:
+            raw = parsed.model_dump() if hasattr(parsed, "model_dump") else parsed
+            return schema.model_validate(raw), None
+        if texts:
+            return schema.model_validate_json("".join(texts)), None
+    except ValidationError as exc:
+        # The count only: the message would quote the model's text.
+        return None, f"schema: {exc.error_count()} errors"
+    return None, f"no parsed output (stop_reason={getattr(response, 'stop_reason', None)})"
+
+
 def call_model(
     client: LLMClient,
     system: str,
@@ -156,13 +190,14 @@ def call_conversation(
     marked cacheable; a prefix under the model's minimum is simply not cached.
     """
     started = time.monotonic()
-    response = client.messages.parse(
+    response = request_structured(
+        client,
+        ChangeSummary,
+        effort=effort,
         model=model,
         max_tokens=max_tokens,
         system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
         messages=messages,
-        output_config={"effort": effort},
-        output_format=ChangeSummary,
     )
     usage = getattr(response, "usage", None)
     cache_read = getattr(usage, "cache_read_input_tokens", 0) or 0
@@ -188,15 +223,11 @@ def call_conversation(
         return result(None, f"refusal ({category})"), content
     if stop == "max_tokens":
         return result(None, "truncated at max_tokens"), content
-    parsed = getattr(response, "parsed_output", None)
-    if parsed is None:
-        return result(None, f"no parsed output (stop_reason={stop})"), content
-    try:
-        summary = ChangeSummary.model_validate(
-            parsed.model_dump() if hasattr(parsed, "model_dump") else parsed
-        )
-    except ValidationError as exc:
-        return result(None, f"schema: {exc.error_count()} errors"), content
+    if stop == "schema_enforcement_failed":
+        return result(None, "schema enforcement failed"), content
+    summary, problem = read_structured(response, ChangeSummary)
+    if summary is None:
+        return result(None, problem), content
     return result(summary.model_dump(mode="json"), None), content
 
 

@@ -23,7 +23,12 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from spidercrawler.budget import Budget
-from spidercrawler.extractor import LLMClient, load_prompt
+from spidercrawler.extractor import (
+    LLMClient,
+    load_prompt,
+    read_structured,
+    request_structured,
+)
 from spidercrawler.normalize import quote_in_source
 from spidercrawler.records import Brief, Document, Extraction, Item, RecordStore
 from spidercrawler.tools import Toolbox, ToolInputError, arguments_model, description, neutralize
@@ -174,14 +179,15 @@ def run_assistant(
         if budget is not None and not budget.try_start(text):
             return cut(f"run budget: {budget.stopped_reason}")
         with trace.step("assist_turn", attempt=step, **ids) as event:
-            response = client.messages.parse(
+            response = request_structured(
+                client,
+                ReviewBrief,
+                effort=effort,
                 model=model,
                 max_tokens=bounds.max_output_tokens,
                 system=system,
                 messages=messages,
                 tools=tools,
-                output_config={"effort": effort},
-                output_format=ReviewBrief,
             )
             usage = getattr(response, "usage", None)
             tokens_in = getattr(usage, "input_tokens", 0) or 0
@@ -195,7 +201,7 @@ def run_assistant(
         )
         if budget is not None:
             budget.record(tokens_in, tokens_out)
-        if stop in ("refusal", "max_tokens"):
+        if stop in ("refusal", "max_tokens", "schema_enforcement_failed"):
             return cut(f"model stopped: {stop}")
         content = list(getattr(response, "content", None) or [])
         uses = [b for b in content if getattr(b, "type", None) == "tool_use"]
@@ -224,15 +230,10 @@ def run_assistant(
             continue
         if stop != "end_turn":
             return cut(f"unexpected stop_reason {stop}")
-        parsed = getattr(response, "parsed_output", None)
+        parsed, _ = read_structured(response, ReviewBrief)
         if parsed is None:
             return cut("no structured brief returned")
-        out.status, out.brief = (
-            "complete",
-            ReviewBrief.model_validate(
-                parsed.model_dump() if hasattr(parsed, "model_dump") else parsed
-            ),
-        )
+        out.status, out.brief = "complete", parsed
         return out
     return cut(f"step cap of {bounds.max_steps} reached")
 
