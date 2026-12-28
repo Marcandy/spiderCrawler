@@ -86,6 +86,9 @@ def export_item(
     missing = [u for u in item.doc_urls if u not in docs]
     if missing:
         raise ValueError(f"{item.id}: documents not fetched yet: {missing}")
+    if unreadable := [u for u in item.doc_urls if docs[u].no_text]:
+        # The pipeline never sends these to the model, and a labeler would see a blank page.
+        raise ValueError(f"{item.id}: scanned PDF without text, choose another item: {unreadable}")
     text = "\n\n".join(docs[u].text for u in item.doc_urls)
     folder = item_dir(root, split, item.id)
     gold_path = folder / "gold.json"
