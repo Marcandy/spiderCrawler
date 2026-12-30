@@ -13,6 +13,7 @@
   .status dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1rem; margin: .5rem 0 0; font-size: .9rem; }
   .status dt { color: #555; }
   article { border-top: 1px solid #ddd; padding: 1rem 0; }
+  .deadline { margin: 0; }
   .meta, .trace { color: #555; font-size: .9rem; }
   .trace code { font-size: .8rem; }
 </style>
@@ -47,6 +48,7 @@
 <p class="meta">Generated {{ generated_at.strftime("%Y-%m-%d %H:%M UTC") }} · {{ entries | length }} approved item(s) · Source: Pennsylvania Supreme Court rules committee pages.</p>
 {% for e in entries %}
 <article>
+  {% if deadlines[e.item.id] %}<p class="deadline"><strong>Open for public comment.</strong> Deadline when first listed: {{ deadlines[e.item.id] }}. Check the committee page for changes.</p>{% endif %}
   <h2>{{ e.item.title }}</h2>
   <p class="meta">{{ e.output.stage }}{% if e.canonical.rule_ids %} · {{ e.canonical.rule_ids | join(", ") }}{% endif %}{% if e.canonical.effective_date %} · effective {{ e.canonical.effective_date }}{% endif %} · expungement relevance: {{ e.output.expungement_relevance }}</p>
   <p>{{ e.output.summary }}</p>
