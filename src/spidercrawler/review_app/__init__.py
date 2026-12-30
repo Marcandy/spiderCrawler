@@ -17,6 +17,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from spidercrawler.config import Config
 from spidercrawler.detector import load_known
 from spidercrawler.normalize import content_hash
+from spidercrawler.quote_places import locate
 from spidercrawler.records import (
     Attempt,
     Brief,
@@ -105,6 +106,9 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
             (b for b in records.iter(Brief) if b.extraction_id == ext.id),
             key=lambda b: b.created_at,
         )
+        # What publishes: the reviewer's saved edit if it is the newest decision.
+        edit = reviews[-1].edited_output if reviews and reviews[-1].decision == "edit" else None
+        claims, segments = locate((edit or ext.output or {}).get("claims", []), joined_text(docs))
         html = _templates.get_template("detail.html").render(
             ext=ext,
             status=effective_status(ext, briefs),
@@ -119,6 +123,9 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
             item=item,
             row=row,
             docs=docs,
+            claims=claims,
+            claims_from="your saved edit" if edit else "the model's output",
+            segments=segments,
             source_matches=content_hash(joined_text(docs)) == ext.input_hash,
             reviews=reviews,
             error=error,
