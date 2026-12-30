@@ -29,6 +29,7 @@ CRIM = "Pa.R.Crim.P."
         # Other forms.
         ("Pennsylvania Rule of\nCriminal Procedure No. 632", ["Pa.R.Crim.P. 632"]),
         ("a proposal to amend Rule of Evidence 803.1", ["Pa.R.E. 803.1"]),
+        ("Pennsylvania's Rules of Evidence 803 and 804", ["Pa.R.E. 803", "Pa.R.E. 804"]),
         ("Pennsylvania Rule of Juvenile Court Procedure 1120", ["Pa.R.J.C.P. 1120"]),
     ],
 )
@@ -43,6 +44,9 @@ def test_named_sets_are_read(text, expected):
         "the federal Rules of Evidence 803 and 804",
         "Fed. Rule of Evidence 803",
         "New Jersey Rule of Evidence 803",
+        "Delaware's Rule of Evidence 803",
+        "a local Rule of Criminal Procedure 5",
+        "the county Rules of Judicial Administration 10",
         "the Rules of Criminal Procedure, effective in 60 days",
     ],
 )

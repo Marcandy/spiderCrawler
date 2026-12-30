@@ -30,9 +30,11 @@ _NAMED = (
 )
 # The word before a named set can make it another court's: "Federal Rule of Evidence 803".
 # These capitalized words do not; after any other the citation is left unread.
-_WORD_BEFORE = re.compile(r"([A-Za-z][\w.]*)\s+$")
+_WORD_BEFORE = re.compile(r"([A-Za-z][\w.']*)\s+$")
+_OTHER_COURTS = {"federal", "local", "county"}  # also when written in lower case
 _NEUTRAL_WORDS = {
     "pennsylvania",
+    "pennsylvania's",
     "pa.",
     "the",
     "of",
@@ -91,7 +93,7 @@ def _another_courts(before: str) -> bool:
     word = match.group(1)
     if word.lower() in _NEUTRAL_WORDS:
         return False
-    return word[0].isupper() or word.lower() == "federal"
+    return word[0].isupper() or word.lower() in _OTHER_COURTS
 
 
 def rule_ids(text: str, default_prefix: str) -> list[str]:
