@@ -13,6 +13,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from spidercrawler.canonical import canonicalize
+from spidercrawler.comment_deadline import comment_deadlines
 from spidercrawler.config import Source
 from spidercrawler.records import Extraction, Item, RecordStore, Review
 from spidercrawler.router import is_publishable
@@ -98,7 +99,10 @@ def build(
     status = monitoring_status(records, sources or [], generated_at)
     out_dir.mkdir(parents=True, exist_ok=True)
     html = _templates.get_template("index.html").render(
-        entries=entries, generated_at=generated_at, status=status
+        entries=entries,
+        generated_at=generated_at,
+        status=status,
+        deadlines=comment_deadlines(records),
     )
     (out_dir / "index.html").write_text(html, encoding="utf-8")
     payload = {
