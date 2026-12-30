@@ -26,7 +26,19 @@ Model <code>{{ brief.model_id }}</code> ({{ brief.effort }}), {{ brief.steps }} 
 <ol>{% for a in attempts %}<li>Attempt {{ a.number }}: verifier <strong>{{ a.verifier_status }}</strong>{% if a.error %} ({{ a.error }}){% endif %}
 {% if a.fed_back %}<br>Shown to the model before this attempt:<ul class="notes">{% for r in a.fed_back %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
 {% if a.verifier_reasons and a.verifier_status == "fail" %}Failed on:<ul class="notes">{% for r in a.verifier_reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ol>{% endif %}
-{% if ext.error %}<p class="error">Extraction error: {{ ext.error }}. Write the output by hand below if needed.</p>{% endif %}
+{% if ext.error %}<p class="error">Extraction error: {{ ext.error }}. There is no model output to approve.</p>
+{% if has_text %}<div class="by-hand"><p>To publish this item, read the source and fill in the form below. It starts empty, and saving checks it as it would the model's output.</p>
+<ul>
+<li><code>is_substantive</code>: true or false (false for typo fixes or renumbering only)</li>
+<li><code>stage</code>: proposed, adopted or other</li>
+<li><code>expungement_relevance</code>: yes, no or unsure (unsure needs an <code>abstain_reason</code>)</li>
+<li><code>confidence</code>: low, medium or high</li>
+<li><code>summary</code>: plain language, at most 60 words, no advice</li>
+<li><code>rule_ids</code> and <code>effective_date_text</code>: as written in the source; null when there is no date</li>
+<li><code>claims</code>: one entry for each field you fill, with an exact quote. <code>field</code> is summary, rule_ids, effective_date, affected_parties or expungement_relevance. Relevance needs a quote only when it is yes.</li>
+</ul></div>
+{% else %}<p class="by-hand">The source has no readable text, so no quote can be checked and a summary written here cannot be saved. Open the PDF, then reject the item or leave it pending.</p>
+{% endif %}{% endif %}
 
 <h2>Decide</h2>
 <form method="post" action="/extraction/{{ ext.id }}/decide">
@@ -35,7 +47,7 @@ Model <code>{{ brief.model_id }}</code> ({{ brief.effort }}), {{ brief.steps }} 
   <p><button name="decision" value="approve" {% if not can_approve %}disabled title="Blocked or failed: edit so it passes the verifier"{% endif %}>Approve</button>
      <button name="decision" value="reject">Reject</button>
      <button name="decision" value="edit">Save edit (re-verified)</button></p>
-  <textarea name="edited_json" rows="18">{{ output_json }}</textarea>
+  <textarea name="edited_json" rows="18">{{ output_json or blank_json }}</textarea>
 </form>
 
 {% if reviews %}<h2>History</h2><ul>

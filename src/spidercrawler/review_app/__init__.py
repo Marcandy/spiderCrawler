@@ -33,6 +33,20 @@ from spidercrawler.verifier import RowContext
 
 QUEUE_ORDER = ("blocked", "needs_attention", "ready_for_review")
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "testserver"}
+# For an item with no output: every field the schema needs, none filled in. The empty
+# choices are invalid on purpose, so the form cannot be saved until a person fills it.
+BLANK_OUTPUT = {
+    "is_substantive": None,
+    "stage": "",
+    "summary": "",
+    "rule_ids": [],
+    "effective_date_text": None,
+    "affected_parties": [],
+    "expungement_relevance": "",
+    "claims": [{"field": "", "value": "", "evidence_quote": ""}],
+    "confidence": "",
+    "abstain_reason": None,
+}
 _templates = Environment(
     loader=FileSystemLoader(Path(__file__).parent / "templates"),
     autoescape=select_autoescape(["html"]),
@@ -129,6 +143,8 @@ def create_app(records: RecordStore, config: Config, reviewer: str = "maintainer
             note=note,
             can_approve=ext.queue_status != "blocked" and ext.output is not None,
             csrf_token=csrf_token,
+            blank_json=json.dumps(BLANK_OUTPUT, indent=2) if ext.output is None else "",
+            has_text=bool(joined_text(docs).strip()),
         )
         return HTMLResponse(html, status_code=status)
 
