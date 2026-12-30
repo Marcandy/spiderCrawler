@@ -21,6 +21,12 @@ Model <code>{{ brief.model_id }}</code> ({{ brief.effort }}), {{ brief.steps }} 
 {% if brief.status == "cut_short" %}<p class="error">Cut short ({{ brief.cut_reason }}). No findings are shown, because a partial review could read as complete.</p>
 {% else %}<ul>{% for f in brief.findings %}<li><strong>{{ f.kind }}</strong> · {{ f.field }} · {% if f.verified %}quote found in source{% else %}<span class="error">quote NOT found in source (unverified)</span>{% endif %}<br>{{ f.note }}{% if f.evidence_quote %}<br><q>{{ f.evidence_quote }}</q>{% endif %}</li>{% endfor %}</ul>
 {% if brief.related_proposal_item_id %}<p>Related proposal, per the assistant: <code>{{ brief.related_proposal_item_id }}</code></p>{% endif %}{% endif %}</div>{% endif %}
+{% if claims %}<h2>Claims and their quotes ({{ claims_from }})</h2>
+<p>Follow each quote into the source below and read around it. A quote that is found shows the words exist, not that the claim is right.</p>
+<table>
+<tr><th>Field</th><th>Claim</th><th>Quote</th></tr>
+{% for c in claims %}<tr><td>{{ c.field }}</td><td>{{ c.value }}</td><td>{% if c.anchor %}<a href="#{{ c.anchor }}"><q>{{ c.quote }}</q></a>{% if c.places > 1 %} (appears {{ c.places }} times; the first is marked){% endif %}{% elif c.places %}<q>{{ c.quote }}</q> (in the source, but its place could not be marked){% else %}<q>{{ c.quote }}</q> <span class="error">not found in the source text</span>{% endif %}</td></tr>
+{% endfor %}</table>{% endif %}
 {% if attempts|length > 1 %}<h2>Repair history: the model was shown the verifier's reasons</h2>
 <p>This output was revised after feedback from the checker. A real quote can still sit under a wrong claim; read it against the source.</p>
 <ol>{% for a in attempts %}<li>Attempt {{ a.number }}: verifier <strong>{{ a.verifier_status }}</strong>{% if a.error %} ({{ a.error }}){% endif %}
@@ -47,7 +53,5 @@ Model <code>{{ brief.model_id }}</code> ({{ brief.effort }}), {{ brief.steps }} 
 <ul>{% for l in links %}<li>{{ l.title }} <code>{{ l.item_id }}</code>: {{ l.reason }}</li>{% endfor %}</ul>{% endif %}
 
 <h2>{% if source_matches %}Source text the model saw{% else %}Latest available source text{% endif %}</h2>
-<pre>{% for d in docs %}{{ d.text }}
-
-{% endfor %}</pre>
+<pre class="source">{% for s in segments %}{% for a in s.anchors %}<a id="{{ a }}"></a>{% endfor %}{% if s.marked %}<mark>{{ s.text }}</mark>{% else %}{{ s.text }}{% endif %}{% endfor %}</pre>
 {% endblock %}
