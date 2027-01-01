@@ -52,6 +52,13 @@
   <p>{{ e.output.summary }}</p>
   <p>Source: {% for u in e.safe_doc_urls %}<a href="{{ u }}" rel="noopener noreferrer">{{ u.rsplit('/', 1)[-1] }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
   <p class="trace">Reviewed by {{ e.review.reviewer }} ({{ e.review.decision }}) on {{ e.review.decided_at.strftime("%Y-%m-%d") }} · model <code>{{ e.extraction.model_id }}</code> · prompt <code>{{ e.extraction.prompt_version }}</code> · verifier {{ e.review.edited_verifier_status or e.extraction.verifier_status }} · records <code>{{ e.item.id }}</code>, <code>{{ e.extraction.id }}</code>, <code>{{ e.review.id }}</code></p>
+  {% if e.quotes %}<details>
+    <summary>Quotes from the source behind this entry</summary>
+    <p class="meta">These words appear in the linked documents. That does not prove the summary is right. Text in [square brackets] is being removed from the rule.</p>
+    <ul>{% for label, quote, deleted in e.quotes %}
+      <li>{{ label }}{% if deleted %} (from text being removed){% endif %}: <q>{{ quote }}</q></li>{% endfor %}
+    </ul>
+  </details>{% endif %}
 </article>
 {% else %}
 <p>No approved items yet.</p>
