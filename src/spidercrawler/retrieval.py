@@ -17,7 +17,11 @@ from spidercrawler.config import Source
 from spidercrawler.corpus import Chunk, build_chunks
 from spidercrawler.records import Document, Item, ItemEvent, RecordStore
 
+# Dropped first: `spidercrawler cache` builds into the same file every time.
 SCHEMA = """
+DROP TABLE IF EXISTS chunk_fts;
+DROP TABLE IF EXISTS chunk_rules;
+DROP TABLE IF EXISTS chunks;
 CREATE TABLE chunks (
     id TEXT PRIMARY KEY, kind TEXT NOT NULL, item_id TEXT NOT NULL, document_id TEXT,
     source_id TEXT NOT NULL, table_name TEXT NOT NULL, row_date TEXT,
@@ -79,7 +83,9 @@ class FtsIndex:
     def build(cls, chunks: list[Chunk], conn: sqlite3.Connection | None = None) -> "FtsIndex":
         conn = conn or sqlite3.connect(":memory:")
         with conn:
-            conn.executescript(SCHEMA)
+            # executescript commits first, so BEGIN goes inside it: a failed build then rolls
+            # back and the previous index stays.
+            conn.executescript("BEGIN IMMEDIATE;" + SCHEMA)
             conn.executemany(
                 "INSERT INTO chunks VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
