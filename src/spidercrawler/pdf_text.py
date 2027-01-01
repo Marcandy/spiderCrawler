@@ -6,8 +6,10 @@ unchanged text. Underlines in these PDFs are thin filled rectangles under the gl
 character is tested against them and underlined runs are wrapped as `{+ ... +}`.
 """
 
+import contextlib
 import io
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -82,6 +84,20 @@ def _mark_page(page: Any) -> tuple[list[Obj], int, bool]:
     return chars, count, bold_bracket
 
 
+def _read_pages(pdf: Any) -> Iterator[Any]:
+    """Each page with its contents parsed. pdfplumber parses lazily, so a file can open and
+    still fail here; only the library's parsing is guarded, never our own code."""
+    number = 0
+    try:
+        for page in pdf.pages:
+            number += 1
+            _ = page.objects
+    except Exception as exc:  # as above: many unrelated types, and messages quote raw bytes
+        where = f"page {number}" if number else "the page list"
+        raise PdfError(f"cannot read {where}: {type(exc).__name__}") from exc
+    yield from pdf.pages
+
+
 def extract_pdf_text(data: bytes) -> PdfText:
     try:
         pdf = pdfplumber.open(io.BytesIO(data))
@@ -91,8 +107,8 @@ def extract_pdf_text(data: bytes) -> PdfText:
     underlined = 0
     bold_bracket = False
     any_chars = False
-    with pdf:
-        for page in pdf.pages:
+    try:
+        for page in _read_pages(pdf):
             chars, count, bracket = _mark_page(page)
             any_chars |= bool(chars)
             underlined += count
@@ -101,6 +117,11 @@ def extract_pdf_text(data: bytes) -> PdfText:
             # A bare page number as the last line would sit inside any quote that
             # spans the page break, and the quote would then fail to match.
             pages.append(_PAGE_NUMBER_LINE.sub("", page_text))
+    finally:
+        # Closing walks the page list again, and on a damaged file that would raise over the
+        # PdfError above. The data is in memory, so there is nothing to leak.
+        with contextlib.suppress(Exception):
+            pdf.close()
 
     text = _PRIVATE_USE.sub("", "\n\n".join(pages))
     text = _ADJACENT_RUNS.sub(r"\1", text)
