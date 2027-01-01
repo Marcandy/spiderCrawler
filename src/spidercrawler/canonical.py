@@ -12,8 +12,10 @@ _PREFIX_ALIASES = {
     "Pa.R.C.P.": "Pa.R.Civ.P.",
     "Pa.R.C.P.M.D.J.": "Pa.R.Civ.P.M.D.J.",
 }
-_PREFIX = r"Pa\.\s?(?:Rs?\.)?(?:\s?(?!Nos?\.)[A-Z][A-Za-z]*\.)+"
-_RULE_WORD = r"\bRules?\b"
+# Statutes and reporters also start "Pa.": "42 Pa.C.S. 4127" and "56 Pa.B. 1697" are not rules.
+_NOT_RULES = r"(?:C\.\s?S|B\.|Code\b|Super\b|Cmwlth\b|D\.)"
+_PREFIX = rf"Pa\.(?!\s?{_NOT_RULES})\s?(?:Rs?\.)?(?:\s?(?!Nos?\.)[A-Z][A-Za-z]*\.)+"
+_RULE_WORD = r"\b[Rr]ules?\b"
 # Rule sets the court also cites by name: "Pennsylvania Rule of Criminal Procedure 632".
 _NAMED_SETS = {
     "criminal procedure": "Pa.R.Crim.P.",
@@ -50,10 +52,19 @@ _NEUTRAL_WORDS = {
 }
 _NUM = r"\d+(?:\.\d+)*(?:\s?-\s?\.?\d+(?:\.\d+)*)?"
 _SEP = r"\s*(?:,\s*(?:(?i:and)\s+|&\s*)?|(?i:and)\s+|&\s*)"
+# A subdivision or heading after a number: "550 (Pleas of Guilty) and 590". One that holds a
+# citation of its own, "600 (see Rule 590)", is left for the next match.
+_ASIDE = r"(?:\s?\((?![^()]*(?:[Rr]ule|Pa\.))[^()]{0,200}\))*"
+# "Rule 790, 18 Pa.C.S. § 9122": a statute title or reporter volume, not another rule.
+_NEXT_NUM = (
+    rf"{_NUM}(?![\d.]*\d)(?!\s+(?:Pa\.\s?{_NOT_RULES}|Pa\.\s\d|U\.\s?S|A\.\s?[23]d|S\.\s?Ct))"
+)
 _CITATION = re.compile(
-    rf"(?P<prefix>{_PREFIX}|{_NAMED}|{_RULE_WORD})\s*(?:Nos?\.\s*)?(?P<nums>{_NUM}(?:{_SEP}{_NUM})*)"
+    rf"(?P<prefix>{_PREFIX}|{_NAMED}|{_RULE_WORD})\s*(?:Nos?\.\s*)?"
+    rf"(?P<nums>{_NUM}(?:{_ASIDE}{_SEP}{_NEXT_NUM})*)"
 )
 _ONE_NUM = re.compile(_NUM)
+_ASIDES = re.compile(r"\([^()]*\)")
 
 _MONTHS = {
     m: i
@@ -115,7 +126,7 @@ def rule_ids(text: str, default_prefix: str) -> list[str]:
             prefix = default_prefix
         else:
             prefix = canonical_prefix(raw)
-        for num in _ONE_NUM.findall(match.group("nums")):
+        for num in _ONE_NUM.findall(_ASIDES.sub(" ", match.group("nums"))):
             rule = f"{prefix} {_expand_range(re.sub(r'\s+', '', num))}"
             if rule not in found:
                 found.append(rule)
