@@ -17,6 +17,7 @@ from spidercrawler.config import Source
 from spidercrawler.records import Extraction, Item, RecordStore, Review
 from spidercrawler.router import is_publishable
 from spidercrawler.schema import ChangeSummary
+from spidercrawler.source_quotes import source_quotes
 from spidercrawler.status import monitoring_status
 
 _templates = Environment(
@@ -36,6 +37,12 @@ class Entry:
     @property
     def safe_doc_urls(self) -> list[str]:
         return [u for u in self.item.doc_urls if u.startswith(("https://", "http://"))]
+
+    @property
+    def quotes(self) -> list[tuple[str, str, bool]]:
+        edited = self.review.decision == "edit"
+        flags = self.review.edited_verifier_notes if edited else self.extraction.flags
+        return source_quotes(self.output, flags)
 
     def as_json(self) -> dict:
         return {
